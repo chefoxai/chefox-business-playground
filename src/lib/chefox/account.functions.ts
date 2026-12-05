@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
@@ -115,6 +115,7 @@ export const startFacebookConnection = createServerFn({ method: "POST" })
     const { count, error } = await context.supabase
       .from("subscriptions")
       .select("id", { count: "exact", head: true })
+      .eq("user_id", context.userId)
       .eq("status", "active");
     if (error) throw error;
     if (!count) throw new Error("Your package must be active before connecting a Facebook Page");
@@ -140,7 +141,7 @@ export const startFacebookConnection = createServerFn({ method: "POST" })
     return { url: `https://www.facebook.com/v23.0/dialog/oauth?${params.toString()}` };
   });
 
-async function requireAdmin(context: { supabase: any; userId: string }) {
+async function requireAdmin(context: { supabase: SupabaseClient<Database>; userId: string }) {
   const { data, error } = await context.supabase.rpc("has_role", {
     _user_id: context.userId,
     _role: "admin",
