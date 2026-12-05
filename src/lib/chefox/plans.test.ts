@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bdt, monthlyEquivalent } from "./plans";
+import { bdt, monthlyEquivalent, planCatalog } from "./plans";
 
 describe("BDT currency", () => {
   it("formats positive prices with the Taka symbol", () => {
@@ -10,5 +10,13 @@ describe("BDT currency", () => {
   });
   it("preserves a negative profit sign", () => {
     expect(bdt(-280)).toBe("−৳280");
+  });
+});
+
+describe("package prices", () => {
+  it("charges Starter at ৳700 per month", () => {
+    const starter = planCatalog.find((plan) => plan.slug === "starter");
+    expect(starter?.monthly).toBe(700);
+    expect(starter?.yearly).toBe(6720);
   });
 });

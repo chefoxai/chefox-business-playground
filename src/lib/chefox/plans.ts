@@ -3,8 +3,8 @@ export const planCatalog = [
     slug: "starter",
     name: "Starter",
     copy: "A smarter start for growing stores.",
-    monthly: 2900,
-    yearly: 27840,
+    monthly: 700,
+    yearly: 6720,
     featured: false,
     features: [
       "1 Facebook Page",

@@ -36,6 +36,13 @@
       "when": 1796484360848,
       "tag": "0004_restrict_internal_trigger_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796484999477,
+      "tag": "0005_set_starter_plan_price",
+      "breakpoints": true
     }
   ]
 }

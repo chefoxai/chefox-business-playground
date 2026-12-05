@@ -1,0 +1,1 @@
+UPDATE public.plans SET monthly_price_bdt = 700, yearly_price_bdt = 6720 WHERE slug = 'starter';
