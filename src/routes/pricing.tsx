@@ -3,7 +3,7 @@ import { PricingPage } from "@/components/chefox/public-pages";
 import { pageHead } from "@/lib/chefox/meta";
 export const Route = createFileRoute("/pricing")({
   head: () =>
-    pageHead("Pricing", "Explore illustrative Chefox AI plans for growing ecommerce businesses."),
+    pageHead("Pricing in BDT", "Choose a Chefox AI package with monthly or yearly pricing in Bangladeshi Taka."),
   component: Page,
 });
 function Page() {

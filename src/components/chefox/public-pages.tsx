@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SiteShell, PageTitle } from "./site-shell";
 import { FeatureGrid } from "./features";
+import { bdt, monthlyEquivalent, planCatalog } from "@/lib/chefox/plans";
 export function FeaturesPage() {
   return (
     <SiteShell>
@@ -78,63 +79,26 @@ export function PricingCards() {
         </Button>
       </div>
       <div className="grid md:grid-cols-3 gap-5">
-        {[
-          {
-            name: "Starter",
-            price: 29,
-            copy: "A smarter start for growing stores.",
-            items: [
-              "1 business workspace",
-              "500 AI conversations / month",
-              "Order & inventory management",
-              "Essential business analytics",
-            ],
-          },
-          {
-            name: "Growth",
-            price: 79,
-            copy: "More automation. More possibilities.",
-            items: [
-              "Everything in Starter",
-              "3,000 AI conversations / month",
-              "Facebook comment workflows",
-              "Profit & customer insights",
-              "Priority support",
-            ],
-            featured: true,
-          },
-          {
-            name: "Scale",
-            price: 149,
-            copy: "For businesses ready for what’s next.",
-            items: [
-              "Everything in Growth",
-              "10,000 AI conversations / month",
-              "Advanced monthly reports",
-              "Multi-channel preparation",
-              "Dedicated onboarding",
-            ],
-          },
-        ].map((p) => (
+        {planCatalog.map((p) => (
           <article key={p.name} className={`pricing-card ${p.featured ? "featured" : ""}`}>
             {p.featured && <span className="popular-tag">MOST POPULAR</span>}
             <h3 className="font-bold text-xl">{p.name}</h3>
             <p className="text-xs text-muted-foreground mt-3">{p.copy}</p>
             <div className="price">
-              ${yearly ? Math.round(p.price * 0.8) : p.price}
+              {bdt(yearly ? monthlyEquivalent(p.yearly) : p.monthly)}
               <small> / month</small>
             </div>
             <p className="text-xs text-muted-foreground mb-5">
-              {yearly ? "Billed annually" : "Billed monthly"} · Proposed demo pricing
+              {yearly ? `${bdt(p.yearly)} billed annually` : "Billed monthly"} · BDT
             </p>
             <Button asChild variant={p.featured ? "default" : "outline"} className="w-full">
               <Link to="/signup">
-                Explore {p.name}
+                Choose {p.name}
                 <ArrowRight />
               </Link>
             </Button>
             <ul className="grid gap-4 mt-7">
-              {p.items.map((item) => (
+              {p.features.map((item) => (
                 <li key={item} className="flex gap-2 text-xs text-muted-foreground">
                   <Check className="w-4 h-4 text-primary shrink-0" />
                   {item}
@@ -145,7 +109,7 @@ export function PricingCards() {
         ))}
       </div>
       <p className="text-center text-xs text-muted-foreground mt-8">
-        Illustrative plans only. No payment is collected and no subscription is activated.
+        Manual bKash/Nagad payments are reviewed by Chefox AI before your package is activated.
       </p>
     </>
   );

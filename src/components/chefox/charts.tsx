@@ -60,7 +60,7 @@ export function RevenueChart({
               color: "var(--foreground)",
               fontSize: 11,
             }}
-            formatter={(v) => [`$${Number(v).toLocaleString()}`]}
+            formatter={(v) => [`৳${Number(v).toLocaleString()}`]}
           />
           <Area
             type="monotone"

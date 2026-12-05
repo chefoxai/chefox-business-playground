@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796483837972,
+      "tag": "0000_create_customer_commerce_and_page_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796483877071,
+      "tag": "0001_index_subscription_package",
+      "breakpoints": true
+    }
+  ]
+}

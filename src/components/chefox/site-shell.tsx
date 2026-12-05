@@ -1,8 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
-import { Menu, X, ArrowUpRight } from "lucide-react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Menu, X, ArrowUpRight, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Brand } from "./brand";
+import { useSession } from "./session-provider";
+import { supabase } from "@/integrations/supabase/client";
+
 const nav = [
   { label: "Home", to: "/" },
   { label: "Features", to: "/features" },
@@ -11,9 +15,21 @@ const nav = [
   { label: "About us", to: "/about" },
   { label: "Contact", to: "/contact" },
 ] as const;
+
 export function SiteShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  async function signOut() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await supabase.auth.signOut();
+    await navigate({ to: "/login", replace: true, search: {} });
+  }
+
   return (
     <>
       <header className="site-header">
@@ -27,38 +43,41 @@ export function SiteShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="flex items-center gap-3">
-            <Button asChild variant="ghost" className="hidden sm:inline-flex text-xs">
-              <Link to="/login">Log in</Link>
-            </Button>
-            <Button asChild className="text-xs">
-              <Link to="/signup">
-                Get started <ArrowUpRight />
-              </Link>
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="lg:hidden"
-              aria-label={open ? "Close menu" : "Open menu"}
-              onClick={() => setOpen(!open)}
-            >
+            {session ? (
+              <>
+                <Button asChild variant="ghost" className="hidden sm:inline-flex text-xs">
+                  <Link to="/account">My account</Link>
+                </Button>
+                <Button variant="ghost" size="icon" aria-label="Log out" title="Log out" onClick={() => void signOut()}>
+                  <LogOut />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild variant="ghost" className="hidden sm:inline-flex text-xs">
+                  <Link to="/login" search={{}}>Log in</Link>
+                </Button>
+                <Button asChild className="text-xs">
+                  <Link to="/signup">Get started <ArrowUpRight /></Link>
+                </Button>
+              </>
+            )}
+            <Button size="icon" variant="ghost" className="lg:hidden" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)}>
               {open ? <X /> : <Menu />}
             </Button>
           </div>
         </div>
         {open && (
-          <nav
-            className="absolute top-full left-0 w-full border-b bg-background px-6 py-5 flex flex-col gap-5 lg:hidden"
-            aria-label="Mobile navigation"
-          >
+          <nav className="absolute top-full left-0 w-full border-b bg-background px-6 py-5 flex flex-col gap-5 lg:hidden" aria-label="Mobile navigation">
             {nav.map((n) => (
-              <Link key={n.to} to={n.to} onClick={() => setOpen(false)} className="nav-link">
-                {n.label}
-              </Link>
+              <Link key={n.to} to={n.to} onClick={() => setOpen(false)} className="nav-link">{n.label}</Link>
             ))}
-            <Link to="/login" className="nav-link">
-              Log in
-            </Link>
+            {session ? (
+              <>
+                <Link to="/account" className="nav-link" onClick={() => setOpen(false)}>My account</Link>
+                <button className="nav-link text-left" onClick={() => void signOut()}>Log out</button>
+              </>
+            ) : <Link to="/login" search={{}} className="nav-link">Log in</Link>}
           </nav>
         )}
       </header>
@@ -68,30 +87,17 @@ export function SiteShell({ children }: { children: ReactNode }) {
           <Brand />
           <p>© 2026 Chefox AI. Built for smarter commerce.</p>
           <div className="flex gap-5">
-            <Link to="/about" className="nav-link">
-              About us
-            </Link>
-            <Link to="/contact" className="nav-link">
-              Contact
-            </Link>
-            <Link to="/dashboard" className="nav-link">
-              Explore demo ↗
-            </Link>
+            <Link to="/about" className="nav-link">About us</Link>
+            <Link to="/contact" className="nav-link">Contact</Link>
+            <Link to="/dashboard" className="nav-link">Explore demo ↗</Link>
           </div>
         </div>
       </footer>
     </>
   );
 }
-export function PageTitle({
-  kicker,
-  title,
-  description,
-}: {
-  kicker: string;
-  title: string;
-  description: string;
-}) {
+
+export function PageTitle({ kicker, title, description }: { kicker: string; title: string; description: string }) {
   return (
     <div className="page-title">
       <span className="kicker">{kicker}</span>

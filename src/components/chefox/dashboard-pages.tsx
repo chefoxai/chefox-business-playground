@@ -92,13 +92,13 @@ function OrderTable({
               <td>{o.product}</td>
               <td className="font-semibold">{money(o.amount)}</td>
               <td>
-                <span className={`status ${o.status}`}>{o.status}</span>
+                <span className={`status ৳{o.status}`}>{o.status}</span>
               </td>
               <td className="text-muted-foreground">{o.channel}</td>
               {change && (
                 <td>
                   <select
-                    aria-label={`Status for ${o.id}`}
+                    aria-label={`Status for ৳{o.id}`}
                     className="field-select"
                     value={o.status}
                     onChange={(e) => change(o.id, e.target.value as Order["status"])}
@@ -143,14 +143,14 @@ function ChartPanel({ period = "month" }: { period?: string }) {
 export function OverviewPage() {
   const [period, setPeriod] = useState("month");
   const metrics = [
-    { label: "Total revenue", value: "$28,450", change: "+18.6%", icon: DollarSign },
+    { label: "Total revenue", value: "৳28,450", change: "+18.6%", icon: DollarSign },
     { label: "Total orders", value: "1,248", change: "+12.8%", icon: ShoppingBag },
     { label: "Delivered orders", value: "849", change: "+16.2%", icon: CheckCircle2 },
-    { label: "Net profit", value: "$12,936", change: "+24.2%", icon: TrendingUp },
+    { label: "Net profit", value: "৳12,936", change: "+24.2%", icon: TrendingUp },
     { label: "Pending orders", value: "225", change: "18.0% of orders", icon: Clock },
     { label: "Cancelled orders", value: "100", change: "8.0% of orders", icon: XCircle },
     { label: "Returned orders", value: "74", change: "5.9% of orders", icon: RotateCcw },
-    { label: "Total expenses", value: "$15,514", change: "All costs included", icon: Wallet },
+    { label: "Total expenses", value: "৳15,514", change: "All costs included", icon: Wallet },
   ];
   return (
     <>
@@ -284,7 +284,7 @@ export function OrdersPage() {
   const filtered = orders.filter(
     (o) =>
       (status === "All" || o.status === status) &&
-      `${o.id} ${o.customer} ${o.product}`.toLowerCase().includes(query.toLowerCase()),
+      `৳{o.id} ৳{o.customer} ৳{o.product}`.toLowerCase().includes(query.toLowerCase()),
   );
   return (
     <>
@@ -401,7 +401,7 @@ export function InboxPage() {
       ...(enabled
         ? [
             {
-              text: "Thanks for your message! In this demo, the Everyday tote bag is $89 and available in stock. Would you like to add it to a sample order?",
+              text: "Thanks for your message! In this demo, the Everyday tote bag is ৳89 and available in stock. Would you like to add it to a sample order?",
               ai: true,
             },
           ]
@@ -459,11 +459,11 @@ export function InboxPage() {
           <div className="p-5 flex-1 grid content-start gap-4 max-h-[480px] overflow-auto">
             <div className="chat-bubble">Hi! Is the Everyday tote bag still available?</div>
             <div className="chat-bubble ai">
-              Hi there! Yes, the Everyday tote bag is available for $89. It’s perfect for your daily
+              Hi there! Yes, the Everyday tote bag is available for ৳89. It’s perfect for your daily
               essentials. Would you like to place an order?
             </div>
             {messages.map((m, i) => (
-              <div key={i} className={`chat-bubble ${m.ai ? "ai" : ""}`}>
+              <div key={i} className={`chat-bubble ৳{m.ai ? "ai" : ""}`}>
                 {m.text}
               </div>
             ))}
@@ -513,7 +513,7 @@ export function CourierPage() {
                 <div className="feature-icon">
                   <Truck />
                 </div>
-                <span className={`status ${dispatched.includes(o.id) ? "Delivered" : "Pending"}`}>
+                <span className={`status ৳{dispatched.includes(o.id) ? "Delivered" : "Pending"}`}>
                   {dispatched.includes(o.id) ? "Demo dispatched" : "Awaiting dispatch"}
                 </span>
               </div>
@@ -523,7 +523,7 @@ export function CourierPage() {
               <p>
                 {o.product} · {money(o.amount)}
                 <br />
-                Sample standard delivery · Estimated cost $8
+                Sample standard delivery · Estimated cost ৳8
               </p>
               <Button
                 className="mt-5"
@@ -566,9 +566,9 @@ export function AnalyticsPage() {
           </div>
           <div className="divide-y divide-border">
             {[
-              ["Gross revenue", "$28,450"],
+              ["Gross revenue", "৳28,450"],
               ["Total orders", "1,248"],
-              ["Average order value", "$22.80"],
+              ["Average order value", "৳22.80"],
               ["AI-assisted orders", "286"],
               ["Returning customers", "32%"],
             ].map(([k, v]) => (
@@ -621,7 +621,7 @@ export function ProfitPage() {
           <div className="grid sm:grid-cols-2 gap-5">
             {fields.map((f) => (
               <label key={f.key}>
-                <span className="form-label">{f.label} ($)</span>
+                <span className="form-label">{f.label} (৳)</span>
                 <Input
                   type="number"
                   min="0"
@@ -654,7 +654,7 @@ export function ProfitPage() {
             <p className="text-xs text-muted-foreground">Net profit</p>
             <p
               data-testid="net-profit"
-              className={`text-4xl font-bold mt-3 ${profit >= 0 ? "text-success" : "text-destructive"}`}
+              className={`text-4xl font-bold mt-3 ৳{profit >= 0 ? "text-success" : "text-destructive"}`}
             >
               {money(profit)}
             </p>
@@ -716,7 +716,7 @@ export function SettingsPage() {
             Currency
           </label>
           <select id="currency" className="field-select w-full mb-5">
-            <option>USD · US Dollar</option>
+            <option>BDT · Bangladeshi Taka (৳)</option>
           </select>
           <Button type="submit">Apply demo preferences</Button>
           {saved && (

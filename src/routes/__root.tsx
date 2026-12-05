@@ -12,6 +12,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { Toaster } from "@/components/ui/sonner";
+import { SessionProvider } from "@/components/chefox/session-provider";
 
 function NotFoundComponent() {
   return (
@@ -129,8 +131,11 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {import.meta.env["VITE_STATIC_HOST"] === "true" && <HeadContent />}
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <SessionProvider>
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+      </SessionProvider>
+      <Toaster />
     </QueryClientProvider>
   );
 }

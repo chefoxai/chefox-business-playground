@@ -33,7 +33,7 @@ export function DashboardPreview() {
           ].map(([Icon, label], i) => {
             const I = Icon as typeof LayoutDashboard;
             return (
-              <div key={String(label)} className={`preview-nav-item ${i === 0 ? "selected" : ""}`}>
+              <div key={String(label)} className={`preview-nav-item ৳{i === 0 ? "selected" : ""}`}>
                 <I />
                 {String(label)}
               </div>
@@ -60,9 +60,9 @@ export function DashboardPreview() {
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5 mb-4">
           {[
-            { label: "Total revenue", value: "$28,450", change: "+18.6%", icon: DollarSign },
+            { label: "Total revenue", value: "৳28,450", change: "+18.6%", icon: DollarSign },
             { label: "Total orders", value: "1,248", change: "+12.8%", icon: ShoppingBag },
-            { label: "Net profit", value: "$12,936", change: "+24.2%", icon: TrendingUp },
+            { label: "Net profit", value: "৳12,936", change: "+24.2%", icon: TrendingUp },
             { label: "AI conversations", value: "3,842", change: "+32.4%", icon: MessagesSquare },
           ].map((m) => (
             <div className="metric" key={m.label}>

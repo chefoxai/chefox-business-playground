@@ -1,9 +1,6 @@
-export const money = (value: number) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(value);
+import { bdt } from "./plans";
+
+export const money = (value: number) => bdt(value);
 export type ProfitInputs = {
   revenue: number;
   productCost: number;

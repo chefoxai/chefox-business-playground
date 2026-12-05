@@ -18,7 +18,8 @@ describe("App routing", () => {
     "/features", "/how-it-works", "/pricing", "/about", "/contact", "/login", "/signup",
     "/dashboard", "/dashboard/orders", "/dashboard/products", "/dashboard/inbox",
     "/dashboard/courier", "/dashboard/analytics", "/dashboard/profit",
-    "/dashboard/subscription", "/dashboard/settings",
+    "/dashboard/subscription", "/dashboard/settings", "/account", "/admin",
+    "/forgot-password", "/reset-password",
   ])("matches the requested page at %s", (path) => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     expect(router.matchRoutes(path).at(-1)?.pathname.replace(/\/$/, "")).toBe(path);

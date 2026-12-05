@@ -4,3 +4,9 @@
 - [x] Transparent profit calculation with tests
 - [x] Static hosting preparation and integration boundaries (live GitHub Pages deployment not verified)
 - [x] Desktop/mobile verification
+- [x] Lovable Cloud customer signup, username/email login and password recovery
+- [x] BDT package catalog and manual bKash/Nagad payment review flow
+- [x] Admin customer, payment and Facebook automation panel
+- [ ] Configure Meta app credentials and verify live Facebook Page OAuth
+- [ ] Grant the owner's admin email after signup
+- [ ] Verify customer purchase and admin approval end to end

@@ -1,0 +1,180 @@
+import { useState, type FormEvent } from "react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { ArrowRight, Check, Facebook, Package, ShieldCheck, UserRound } from "lucide-react";
+import { getAccountOverview, getAdminOverview, reviewSubscription, startFacebookConnection, submitPurchase, updatePageAutomation } from "@/lib/chefox/account.functions";
+import { bdt } from "@/lib/chefox/plans";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SiteShell, PageTitle } from "./site-shell";
+
+export const accountQueryOptions = queryOptions({
+  queryKey: ["account-overview"],
+  queryFn: () => getAccountOverview(),
+});
+export const adminQueryOptions = queryOptions({
+  queryKey: ["admin-overview"],
+  queryFn: () => getAdminOverview(),
+});
+
+const statusLabel: Record<string, string> = {
+  pending_review: "Payment under review",
+  active: "Active",
+  rejected: "Needs attention",
+  connected: "Connected",
+  automation_active: "Automation active",
+  paused: "Paused",
+};
+
+export function AccountPage() {
+  const { data, refetch } = useSuspenseQuery(accountQueryOptions);
+  const queryClient = useQueryClient();
+  const search = useSearch({ strict: false }) as { facebook?: string };
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const activePackage = data.subscriptions.find((subscription) => subscription.status === "active");
+
+  async function purchase(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setMessage("");
+    setError("");
+    const form = new FormData(event.currentTarget);
+    try {
+      await submitPurchase({ data: {
+        planId: String(form.get("planId")),
+        billingCycle: String(form.get("billingCycle")) as "monthly" | "yearly",
+        paymentMethod: String(form.get("paymentMethod")) as "bkash" | "nagad",
+        senderNumber: String(form.get("senderNumber")),
+        transactionId: String(form.get("transactionId")),
+      } });
+      setMessage("Payment submitted. You can connect Facebook after the admin approves it.");
+      await queryClient.invalidateQueries({ queryKey: ["account-overview"] });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not submit payment");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function connectFacebook() {
+    setPending(true);
+    setError("");
+    try {
+      const result = await startFacebookConnection();
+      window.location.assign(result.url);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not start Facebook connection");
+      setPending(false);
+    }
+  }
+
+  return (
+    <SiteShell>
+      <div className="site-width py-12">
+        <PageTitle kicker={`Welcome, @${data.profile.username}`} title="Your automation setup." description="Choose a package, submit your payment, then connect your Facebook Page securely." />
+        {data.isAdmin && <div className="mb-6"><Button asChild variant="outline"><Link to="/admin"><ShieldCheck /> Open admin panel</Link></Button></div>}
+        <div className="grid md:grid-cols-3 gap-4 mb-8">
+          {[
+            { icon: UserRound, step: "01", title: "Account created", copy: data.profile.email, done: true },
+            { icon: Package, step: "02", title: activePackage ? "Package active" : "Choose your package", copy: activePackage?.plans?.name ?? "Monthly or yearly billing in BDT", done: Boolean(activePackage) },
+            { icon: Facebook, step: "03", title: "Connect Facebook", copy: "Official Meta login — never share your password", done: data.pages.length > 0 },
+          ].map((item) => <article className="feature-card" key={item.step}>
+            <div className="flex justify-between"><item.icon className="text-primary" /><span className={item.done ? "text-success" : "text-muted-foreground"}><Check /></span></div>
+            <span className="step-number">{item.step}</span><h3>{item.title}</h3><p>{item.copy}</p>
+          </article>)}
+        </div>
+
+        {search.facebook && <p role="status" className="demo-notice mb-6">Facebook connection status: {search.facebook.replaceAll("_", " ")}. Refresh this page if your pages are not visible yet.</p>}
+        {message && <p role="status" className="text-success text-sm mb-5">{message}</p>}
+        {error && <p role="alert" className="text-destructive text-sm mb-5">{error}</p>}
+
+        <div className="grid lg:grid-cols-2 gap-6">
+          <form className="chart-panel" onSubmit={purchase}>
+            <h2 className="font-semibold text-lg mb-2">Buy a package</h2>
+            <p className="text-xs text-muted-foreground mb-6">Pay with bKash or Nagad using the merchant number provided by Chefox AI, then submit your transaction details for review.</p>
+            <label className="form-label" htmlFor="planId">Package</label>
+            <select id="planId" name="planId" className="field-select w-full mb-4" required>
+              {data.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} — {bdt(plan.monthly_price_bdt)}/month</option>)}
+            </select>
+            <label className="form-label" htmlFor="billingCycle">Billing</label>
+            <select id="billingCycle" name="billingCycle" className="field-select w-full mb-4"><option value="monthly">Monthly</option><option value="yearly">Yearly — save 20%</option></select>
+            <label className="form-label" htmlFor="paymentMethod">Payment method</label>
+            <select id="paymentMethod" name="paymentMethod" className="field-select w-full mb-4"><option value="bkash">bKash</option><option value="nagad">Nagad</option></select>
+            <label className="form-label" htmlFor="senderNumber">Your bKash/Nagad number</label>
+            <Input id="senderNumber" name="senderNumber" inputMode="numeric" placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}" required className="mb-4" />
+            <label className="form-label" htmlFor="transactionId">Transaction ID</label>
+            <Input id="transactionId" name="transactionId" minLength={4} maxLength={40} required className="mb-5" />
+            <Button type="submit" disabled={pending}>Submit payment for review <ArrowRight /></Button>
+          </form>
+
+          <div className="chart-panel">
+            <h2 className="font-semibold text-lg mb-2">Facebook Page connection</h2>
+            <p className="text-xs text-muted-foreground leading-6 mb-6">You’ll sign in on Facebook’s official website and choose which pages to share. Chefox AI never receives your Facebook password. Access tokens stay private on the server.</p>
+            <div className="demo-notice mb-6">{activePackage ? `${activePackage.plans?.name ?? "Package"} is active. You can connect your pages now.` : "Your package must be approved and active before Facebook connection."}</div>
+            <Button onClick={connectFacebook} disabled={!activePackage || pending}><Facebook /> Continue with Facebook</Button>
+          </div>
+        </div>
+
+        <section className="chart-panel mt-6 !p-0 overflow-hidden">
+          <div className="p-5 border-b"><h2 className="font-semibold">Your purchases</h2></div>
+          <div className="table-scroll"><table className="data-table"><thead><tr><th>PACKAGE</th><th>AMOUNT</th><th>PAYMENT</th><th>TRANSACTION</th><th>STATUS</th></tr></thead><tbody>
+            {data.subscriptions.map((subscription) => <tr key={subscription.id}><td>{subscription.plans?.name}<br /><span className="text-muted-foreground">{subscription.billing_cycle}</span></td><td>{bdt(subscription.amount_bdt)}</td><td>{subscription.payment_method}<br /><span className="text-muted-foreground">{subscription.sender_number}</span></td><td>{subscription.transaction_id}</td><td><span className="status">{statusLabel[subscription.status]}</span>{subscription.admin_note && <small className="block mt-2 text-muted-foreground">{subscription.admin_note}</small>}</td></tr>)}
+            {!data.subscriptions.length && <tr><td colSpan={5}>No package purchases yet.</td></tr>}
+          </tbody></table></div>
+        </section>
+
+        <section className="chart-panel mt-6 !p-0 overflow-hidden">
+          <div className="p-5 border-b"><h2 className="font-semibold">Your Facebook Pages</h2></div>
+          <div className="table-scroll"><table className="data-table"><thead><tr><th>PAGE</th><th>PAGE ID</th><th>AUTOMATION</th></tr></thead><tbody>
+            {data.pages.map((page) => <tr key={page.id}><td>{page.page_url ? <a className="text-primary" href={page.page_url} target="_blank" rel="noreferrer">{page.page_name}</a> : page.page_name}</td><td>{page.page_id}</td><td><span className="status">{statusLabel[page.status]}</span></td></tr>)}
+            {!data.pages.length && <tr><td colSpan={3}>No Facebook Pages connected yet.</td></tr>}
+          </tbody></table></div>
+        </section>
+        <Button variant="ghost" className="mt-5" onClick={() => void refetch()}>Refresh account</Button>
+      </div>
+    </SiteShell>
+  );
+}
+
+export function AdminPage() {
+  const { data } = useSuspenseQuery(adminQueryOptions);
+  const queryClient = useQueryClient();
+  const [pendingId, setPendingId] = useState("");
+  if (data.forbidden) return <SiteShell><div className="site-width py-20"><PageTitle kicker="Admin only" title="This area is protected." description="Your account does not have admin access." /></div></SiteShell>;
+  const customerName = (userId: string) => {
+    const profile = data.profiles.find((item) => item.id === userId);
+    return profile ? `${profile.full_name} (@${profile.username})` : userId;
+  };
+  async function review(id: string, status: "active" | "rejected") {
+    setPendingId(id);
+    await reviewSubscription({ data: { id, status } });
+    await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
+    setPendingId("");
+  }
+  async function automation(id: string, status: "connected" | "automation_active" | "paused") {
+    setPendingId(id);
+    await updatePageAutomation({ data: { id, status } });
+    await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
+    setPendingId("");
+  }
+  return (
+    <SiteShell>
+      <div className="site-width py-12">
+        <PageTitle kicker="Chefox AI operations" title="Customer automation admin." description="Review BDT payments, activate packages and manage each customer’s Facebook Page automation." />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-7">
+          {[{ label: "Customers", value: data.profiles.length }, { label: "Pending payments", value: data.subscriptions.filter((item) => item.status === "pending_review").length }, { label: "Connected pages", value: data.pages.length }].map((metric) => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}</div><div className="metric-value">{metric.value}</div></div>)}
+        </div>
+        <section className="chart-panel !p-0 overflow-hidden mb-6"><div className="p-5 border-b"><h2 className="font-semibold">Package payments</h2></div><div className="table-scroll"><table className="data-table"><thead><tr><th>CUSTOMER</th><th>PACKAGE</th><th>PAYMENT</th><th>TRANSACTION</th><th>STATUS / ACTION</th></tr></thead><tbody>
+          {data.subscriptions.map((subscription) => <tr key={subscription.id}><td>{customerName(subscription.user_id)}</td><td>{subscription.plans?.name}<br />{bdt(subscription.amount_bdt)} · {subscription.billing_cycle}</td><td>{subscription.payment_method}<br />{subscription.sender_number}</td><td>{subscription.transaction_id}</td><td><span className="status">{statusLabel[subscription.status]}</span>{subscription.status === "pending_review" && <div className="flex gap-2 mt-3"><Button size="sm" disabled={pendingId === subscription.id} onClick={() => void review(subscription.id, "active")}>Approve</Button><Button size="sm" variant="outline" disabled={pendingId === subscription.id} onClick={() => void review(subscription.id, "rejected")}>Reject</Button></div>}</td></tr>)}
+          {!data.subscriptions.length && <tr><td colSpan={5}>No payment submissions yet.</td></tr>}
+        </tbody></table></div></section>
+        <section className="chart-panel !p-0 overflow-hidden"><div className="p-5 border-b"><h2 className="font-semibold">Facebook Page automation</h2><p className="text-xs text-muted-foreground mt-2">Page access tokens are never displayed in this panel.</p></div><div className="table-scroll"><table className="data-table"><thead><tr><th>CUSTOMER</th><th>PAGE</th><th>PAGE ID</th><th>AUTOMATION</th></tr></thead><tbody>
+          {data.pages.map((page) => <tr key={page.id}><td>{customerName(page.user_id)}</td><td>{page.page_name}</td><td>{page.page_id}</td><td><select aria-label={`Automation for ${page.page_name}`} className="field-select" value={page.status} disabled={pendingId === page.id} onChange={(event) => void automation(page.id, event.target.value as "connected" | "automation_active" | "paused")}><option value="connected">Connected</option><option value="automation_active">Automation active</option><option value="paused">Paused</option></select></td></tr>)}
+          {!data.pages.length && <tr><td colSpan={4}>No Facebook Pages connected yet.</td></tr>}
+        </tbody></table></div></section>
+      </div>
+    </SiteShell>
+  );
+}
