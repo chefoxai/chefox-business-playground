@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Keep the main app on TanStack Start with file-based routes; this preserves Lovable preview and deployment compatibility.
+- Keep demo records and calculations in browser-safe pure modules; no demo interaction should require a server or persist customer information.
+- Public pages share the site shell; dashboard children share an Outlet-based dashboard layout so navigation stays consistent.
+- GitHub Pages uses a separate client-only Vite entry and base-aware router; this avoids requiring a Worker on a static host.
+- Keep the GitHub Pages 404 fallback and generated asset download in the export workflow; repository subpaths and image serving must work independently of Lovable hosting.
