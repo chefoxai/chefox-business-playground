@@ -9,4 +9,4 @@
 - [x] Admin customer, payment and Facebook automation panel
 - [ ] Configure Meta app credentials and verify live Facebook Page OAuth
 - [ ] Grant the owner's admin email after signup
-- [ ] Verify customer purchase and admin approval end to end
+- [x] Verify customer purchase and admin approval end to end

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Check, Sparkles, Mail, ShieldCheck, Globe, Zap } from "lucide-react";
+import { ArrowRight, Check, Mail, ShieldCheck, Globe, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SiteShell, PageTitle } from "./site-shell";
@@ -240,40 +240,6 @@ export function ContactPage() {
           </>
         )}
       </form>
-    </SiteShell>
-  );
-}
-export function AuthPage({ signup = false }: { signup?: boolean }) {
-  return (
-    <SiteShell>
-      <PageTitle
-        kicker="Your business. At a glance."
-        title={signup ? "Your smarter business starts here." : "Welcome back."}
-        description="Explore Chefox AI with a fictional demo workspace."
-      />
-      <div className="form-panel">
-        <div className="flex justify-center mb-5">
-          <Sparkles className="text-primary w-8 h-8" />
-        </div>
-        <h2 className="font-bold text-xl text-center mb-4">
-          {signup ? "Try Chefox AI" : "Open your workspace"}
-        </h2>
-        <div className="demo-notice mb-6">
-          Authentication is not connected. No account is created and no personal information is
-          collected. Your demo changes reset when you leave.
-        </div>
-        <Button asChild className="w-full h-11">
-          <Link to="/dashboard">
-            Enter demo workspace <ArrowRight />
-          </Link>
-        </Button>
-        <p className="text-center text-xs text-muted-foreground mt-6">
-          {signup ? "Already exploring?" : "New to Chefox AI?"}{" "}
-          <Link to={signup ? "/login" : "/signup"} className="text-primary">
-            {signup ? "Log in" : "Get started"}
-          </Link>
-        </p>
-      </div>
     </SiteShell>
   );
 }

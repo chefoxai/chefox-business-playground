@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bdt, monthlyEquivalent } from "./plans";
 
- describe("BDT currency", () => {
+describe("BDT currency", () => {
   it("formats positive prices with the Taka symbol", () => {
     expect(bdt(2900)).toBe("৳2,900");
   });

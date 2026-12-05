@@ -15,6 +15,27 @@
       "when": 1796483877071,
       "tag": "0001_index_subscription_package",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796484193829,
+      "tag": "0002_normalize_signup_usernames",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796484300342,
+      "tag": "0003_protect_payment_and_customer_relationships",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796484360848,
+      "tag": "0004_restrict_internal_trigger_functions",
+      "breakpoints": true
     }
   ]
 }
