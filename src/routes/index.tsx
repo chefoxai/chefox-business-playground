@@ -13,13 +13,15 @@ import { Button } from "@/components/ui/button";
 import { SiteShell } from "@/components/chefox/site-shell";
 import { DashboardPreview } from "@/components/chefox/preview";
 import { FeatureGrid } from "@/components/chefox/features";
+import { WhyChoose, Testimonials, Faq } from "@/components/chefox/home-sections";
+import { PricingCards } from "@/components/chefox/public-pages";
 import { pageHead } from "@/lib/chefox/meta";
 import heroAsset from "@/assets/chefox-network.png.asset.json";
 export const Route = createFileRoute("/")({
   head: () =>
     pageHead(
-      "Smarter commerce. Powered by AI.",
-      "Automate your business. Grow smarter with Chefox AI ecommerce automation, order management and business insights.",
+      "Automate your e-commerce business with AI",
+      "Manage customer conversations, automate orders, organize products, and grow your business with one intelligent platform.",
     ),
   component: Home,
 });
@@ -43,25 +45,24 @@ function Home() {
             <ArrowUpRight className="w-3 h-3" />
           </div>
           <h1>
-            Automate Your Business.
+            Automate Your E-commerce
             <br />
-            <span className="gradient-text">Grow Smarter.</span>
+            <span className="gradient-text">Business with AI</span>
           </h1>
           <p className="hero-description">
-            AI-powered automation for ecommerce businesses.
-            <br />
-            Less busywork. More sales. One intelligent platform.
+            Manage customer conversations, automate orders, organize products, and grow your
+            business with one intelligent platform.
           </p>
           <div className="hero-actions">
             <Button asChild>
               <Link to="/signup">
-                Get started free <ArrowRight />
+                Start free <ArrowRight />
               </Link>
             </Button>
             <Button asChild variant="outline">
-              <Link to="/dashboard">
+              <Link to="/features">
                 <Play className="w-3 h-3" />
-                Explore live demo
+                Explore features
               </Link>
             </Button>
           </div>
@@ -152,6 +153,18 @@ function Home() {
           </div>
         </div>
       </section>
+      <WhyChoose />
+      <section className="section border-t">
+        <div className="site-width">
+          <div className="section-heading">
+            <span className="kicker">PRICING IN BDT</span>
+            <h2>Simple plans. Smarter growth.</h2>
+          </div>
+          <PricingCards />
+        </div>
+      </section>
+      <Testimonials />
+      <Faq />
       <section className="section">
         <div className="section-heading mb-0 px-5">
           <ShieldCheck className="text-primary w-7 h-7 mx-auto" />

@@ -33,19 +33,23 @@ export function HowPage() {
         description="A simple path from customer conversations to confident growth."
       />
       <div className="site-width pb-20">
-        <div className="grid md:grid-cols-3 gap-5">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {[
             {
-              title: "Make it yours",
-              copy: "Organize your product catalog, set your preferences, and create a home for your business.",
+              title: "Create your account",
+              copy: "Sign up with your name, username and email in under a minute.",
             },
             {
-              title: "Put AI to work",
-              copy: "Explore how an AI assistant can answer product questions and help collect customer orders.",
+              title: "Connect your Facebook Page",
+              copy: "Use Facebook’s official login — we never ask for your password.",
             },
             {
-              title: "Grow with clarity",
-              copy: "Track orders, monitor deliveries, and understand exactly where your profit comes from.",
+              title: "Add your products",
+              copy: "Share your catalog, prices, delivery and payment details so the AI answers correctly.",
+            },
+            {
+              title: "Activate automation",
+              copy: "Turn on AI replies and manage orders, customers and profit from one dashboard.",
             },
           ].map((s, i) => (
             <article key={s.title} className="feature-card">

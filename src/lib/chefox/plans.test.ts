@@ -14,9 +14,14 @@ describe("BDT currency", () => {
 });
 
 describe("package prices", () => {
-  it("charges Starter at ৳700 per month", () => {
-    const starter = planCatalog.find((plan) => plan.slug === "starter");
-    expect(starter?.monthly).toBe(700);
-    expect(starter?.yearly).toBe(6720);
+  const price = (slug: string) => planCatalog.find((plan) => plan.slug === slug);
+  it("charges Starter at ৳499 per month", () => expect(price("starter")?.monthly).toBe(499));
+  it("charges Business at ৳999 per month", () => {
+    expect(price("growth")?.name).toBe("Business");
+    expect(price("growth")?.monthly).toBe(999);
+  });
+  it("charges Premium at ৳1,999 per month", () => {
+    expect(price("scale")?.name).toBe("Premium");
+    expect(price("scale")?.monthly).toBe(1999);
   });
 });

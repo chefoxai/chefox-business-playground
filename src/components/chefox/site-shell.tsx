@@ -89,6 +89,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
           <div className="flex gap-5">
             <Link to="/about" className="nav-link">About us</Link>
             <Link to="/contact" className="nav-link">Contact</Link>
+            <Link to="/privacy" className="nav-link">Privacy</Link>
+            <Link to="/terms" className="nav-link">Terms</Link>
             <Link to="/dashboard" className="nav-link">Explore demo ↗</Link>
           </div>
         </div>

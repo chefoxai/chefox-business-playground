@@ -40,9 +40,9 @@ export const features = [
   },
   {
     icon: MessageCircle,
-    title: "Facebook comment automation",
+    title: "Facebook post automation",
     description:
-      "Make every comment count. Respond to product questions and guide interested shoppers toward checkout.",
+      "Plan and publish Page posts, and turn product comments into conversations that lead to orders.",
   },
   {
     icon: ChartNoAxesCombined,

@@ -43,6 +43,13 @@
       "when": 1796484999477,
       "tag": "0005_set_starter_plan_price",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796847874703,
+      "tag": "0006_update_packages_to_new_pricing",
+      "breakpoints": true
     }
   ]
 }
