@@ -1,0 +1,21 @@
+name: Chefox frontend build check
+on:
+  push:
+    branches:
+      - feat/local-postgres-saas-backend
+  pull_request:
+    branches:
+      - setup/local-docker-backend
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Build GitHub Pages frontend
+        run: bun run build:pages --base "/chefox-business-playground/"
+        env:
+          VITE_CHEFOX_API_URL: https://api.example.invalid
