@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { Menu, X, ArrowUpRight, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Brand } from "./brand";
 import { useSession } from "./session-provider";
-import { supabase } from "@/integrations/supabase/client";
 
 const nav = [
   { label: "Home", to: "/" },
@@ -19,14 +17,11 @@ const nav = [
 export function SiteShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const { session } = useSession();
-  const queryClient = useQueryClient();
+  const { session, signOut: endSession } = useSession();
   const navigate = useNavigate();
 
   async function signOut() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
+    endSession();
     await navigate({ to: "/login", replace: true, search: {} });
   }
 
