@@ -1,28 +1,215 @@
 import express from "express";
 import pg from "pg";
+import {
+  randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual,
+  createHmac,
+} from "node:crypto";
+import { promisify } from "node:util";
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const scrypt = promisify(scryptCallback);
+const jwtSecret = process.env.JWT_SECRET;
+const allowedOrigins = (process.env.CORS_ORIGINS || "").split(",").map((v) => v.trim()).filter(Boolean);
+const adminEmails = new Set((process.env.ADMIN_EMAILS || "").split(",").map((v) => v.trim().toLowerCase()).filter(Boolean));
 
 app.disable("x-powered-by");
 app.use(express.json({ limit: "1mb" }));
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && (allowedOrigins.includes(origin) || allowedOrigins.includes("*"))) {
+    res.setHeader("Access-Control-Allow-Origin", allowedOrigins.includes("*") ? "*" : origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
+  }
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
+
+function fail(res, status, message) { return res.status(status).json({ error: message }); }
+function signToken(user) {
+  if (!jwtSecret || jwtSecret.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters");
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ sub: user.id, email: user.email, role: user.role, iat: now, exp: now + 60 * 60 * 24 * 7 })).toString("base64url");
+  const input = header + "." + payload;
+  return input + "." + createHmac("sha256", jwtSecret).update(input).digest("base64url");
+}
+function verifyToken(token) {
+  if (!jwtSecret || jwtSecret.length < 32) throw new Error("JWT_SECRET is not configured");
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) return null;
+  const input = parts[0] + "." + parts[1];
+  const expected = createHmac("sha256", jwtSecret).update(input).digest();
+  let actual;
+  try { actual = Buffer.from(parts[2], "base64url"); } catch { return null; }
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (!payload.sub || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch { return null; }
+}
+function auth(req, res, next) {
+  const token = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : "";
+  const payload = verifyToken(token);
+  if (!payload) return fail(res, 401, "Please log in to continue");
+  req.user = payload;
+  next();
+}
+function admin(req, res, next) {
+  if (req.user?.role !== "admin") return fail(res, 403, "Admin access required");
+  next();
+}
+async function passwordHash(password, salt = randomBytes(16).toString("hex")) {
+  const key = await scrypt(password, salt, 64);
+  return salt + ":" + Buffer.from(key).toString("hex");
+}
+async function passwordMatches(password, stored) {
+  const [salt, hex] = String(stored).split(":");
+  if (!salt || !hex) return false;
+  const expected = Buffer.from(hex, "hex");
+  const actual = Buffer.from(await scrypt(password, salt, expected.length));
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
 
 app.get("/health", async (_req, res) => {
+  try { await pool.query("SELECT 1"); res.json({ status: "ok", service: "chefox-api", database: "connected" }); }
+  catch (error) { console.error("Database health check failed:", error.message); fail(res, 503, "Database unavailable"); }
+});
+
+app.get("/api/plans", async (_req, res) => {
   try {
-    await pool.query("SELECT 1");
-    res.json({ status: "ok", service: "chefox-api", database: "connected" });
+    const { rows } = await pool.query("SELECT id,slug,name,description,monthly_price_bdt,yearly_price_bdt,features FROM chefox.plans WHERE active=true ORDER BY monthly_price_bdt");
+    res.json({ plans: rows });
+  } catch (error) { console.error(error); fail(res, 500, "Could not load packages"); }
+});
+
+app.post("/api/auth/signup", async (req, res) => {
+  const fullName = String(req.body?.fullName || "").trim();
+  const username = String(req.body?.username || "").trim().toLowerCase();
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  if (fullName.length < 2 || fullName.length > 80) return fail(res, 400, "Enter your full name");
+  if (!/^[a-z0-9_]{3,24}$/.test(username)) return fail(res, 400, "Username must be 3–24 lowercase letters, numbers or underscores");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
+  if (password.length < 8 || password.length > 200) return fail(res, 400, "Password must be at least 8 characters");
+  try {
+    const hash = await passwordHash(password);
+    const role = adminEmails.has(email) ? "admin" : "user";
+    const { rows } = await pool.query(
+      "INSERT INTO chefox.users(full_name,username,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,full_name,username,email,role,created_at",
+      [fullName, username, email, hash, role],
+    );
+    const user = rows[0];
+    res.status(201).json({ user, accessToken: signToken(user) });
   } catch (error) {
-    console.error("Database health check failed:", error.message);
-    res.status(503).json({ status: "error", service: "chefox-api", database: "disconnected" });
+    if (error.code === "23505") return fail(res, 409, "That username or email is already registered");
+    console.error(error); fail(res, 500, "Could not create your account");
   }
 });
 
-app.listen(port, "0.0.0.0", () => {
-  console.log(`Chefox local API listening on port ${port}`);
+app.post("/api/auth/login", async (req, res) => {
+  const identifier = String(req.body?.identifier || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  if (!identifier || !password) return fail(res, 400, "Enter your username/email and password");
+  try {
+    const { rows } = await pool.query(
+      "SELECT id,full_name,username,email,role,password_hash,created_at FROM chefox.users WHERE email=$1 OR username=$1 LIMIT 1",
+      [identifier],
+    );
+    const user = rows[0];
+    if (!user || !(await passwordMatches(password, user.password_hash))) return fail(res, 401, "Invalid username/email or password");
+    delete user.password_hash;
+    res.json({ user, accessToken: signToken(user) });
+  } catch (error) { console.error(error); fail(res, 500, "Could not log in"); }
 });
 
-process.on("SIGTERM", async () => {
-  await pool.end();
-  process.exit(0);
+app.get("/api/auth/me", auth, async (req, res) => {
+  try {
+    const { rows } = await pool.query("SELECT id,full_name,username,email,role,created_at FROM chefox.users WHERE id=$1", [req.user.sub]);
+    if (!rows[0]) return fail(res, 401, "Account not found");
+    res.json({ user: rows[0] });
+  } catch (error) { console.error(error); fail(res, 500, "Could not load account"); }
 });
+
+app.get("/api/account/overview", auth, async (req, res) => {
+  try {
+    const userId = req.user.sub;
+    const [profile, subscriptions, pages, plans] = await Promise.all([
+      pool.query("SELECT id,full_name,username,email,created_at FROM chefox.users WHERE id=$1", [userId]),
+      pool.query("SELECT s.id,s.billing_cycle,s.amount_bdt,s.payment_method,s.sender_number,s.transaction_id,s.status,s.admin_note,s.created_at,json_build_object('name',p.name,'slug',p.slug) AS plans FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 ORDER BY s.created_at DESC LIMIT 30", [userId]),
+      pool.query("SELECT id,page_id,page_name,page_url,status,connected_at FROM chefox.facebook_pages WHERE user_id=$1 ORDER BY connected_at DESC LIMIT 30", [userId]),
+      pool.query("SELECT id,slug,name,monthly_price_bdt,yearly_price_bdt FROM chefox.plans WHERE active=true ORDER BY monthly_price_bdt"),
+    ]);
+    res.json({ profile: profile.rows[0], subscriptions: subscriptions.rows, pages: pages.rows, plans: plans.rows, isAdmin: req.user.role === "admin" });
+  } catch (error) { console.error(error); fail(res, 500, "Could not load account overview"); }
+});
+
+app.post("/api/subscriptions", auth, async (req, res) => {
+  const { planId, billingCycle, paymentMethod, senderNumber, transactionId } = req.body || {};
+  if (!/^[0-9a-f-]{36}$/i.test(String(planId || ""))) return fail(res, 400, "Choose a valid package");
+  if (!["monthly","yearly"].includes(billingCycle)) return fail(res, 400, "Choose a billing cycle");
+  if (!["bkash","nagad"].includes(paymentMethod)) return fail(res, 400, "Choose bKash or Nagad");
+  if (!/^01[3-9][0-9]{8}$/.test(String(senderNumber || ""))) return fail(res, 400, "Enter a valid Bangladesh mobile number");
+  const tx = String(transactionId || "").trim().toUpperCase();
+  if (tx.length < 4 || tx.length > 40) return fail(res, 400, "Enter a valid transaction ID");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: plans } = await client.query("SELECT monthly_price_bdt,yearly_price_bdt FROM chefox.plans WHERE id=$1 AND active=true", [planId]);
+    if (!plans[0]) { await client.query("ROLLBACK"); return fail(res, 404, "Package is not available"); }
+    const amount = billingCycle === "yearly" ? plans[0].yearly_price_bdt : plans[0].monthly_price_bdt;
+    const { rows } = await client.query(
+      "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,status,amount_bdt",
+      [req.user.sub,planId,billingCycle,amount,paymentMethod,String(senderNumber).trim(),tx],
+    );
+    await client.query("COMMIT");
+    res.status(201).json({ success: true, subscription: rows[0] });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    if (error.code === "23505") return fail(res, 409, "This transaction ID has already been submitted");
+    console.error(error); fail(res, 500, "Could not submit payment");
+  } finally { client.release(); }
+});
+
+app.get("/api/admin/overview", auth, admin, async (_req, res) => {
+  try {
+    const [profiles, subscriptions, pages] = await Promise.all([
+      pool.query("SELECT id,full_name,username,email,created_at FROM chefox.users ORDER BY created_at DESC LIMIT 100"),
+      pool.query("SELECT s.id,s.user_id,s.billing_cycle,s.amount_bdt,s.payment_method,s.sender_number,s.transaction_id,s.status,s.admin_note,s.created_at,json_build_object('name',p.name,'slug',p.slug) AS plans FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id ORDER BY s.created_at DESC LIMIT 100"),
+      pool.query("SELECT id,user_id,page_id,page_name,page_url,status,connected_at FROM chefox.facebook_pages ORDER BY connected_at DESC LIMIT 100"),
+    ]);
+    res.json({ forbidden: false, profiles: profiles.rows, subscriptions: subscriptions.rows, pages: pages.rows });
+  } catch (error) { console.error(error); fail(res, 500, "Could not load admin overview"); }
+});
+
+app.patch("/api/admin/subscriptions/:id", auth, admin, async (req, res) => {
+  const { status, adminNote = "" } = req.body || {};
+  if (!["active","rejected"].includes(status)) return fail(res, 400, "Invalid subscription status");
+  if (String(adminNote).length > 300) return fail(res, 400, "Admin note is too long");
+  try {
+    const { rowCount } = await pool.query(
+      "UPDATE chefox.subscriptions SET status=$1,admin_note=$2,reviewed_at=now() WHERE id=$3",
+      [status, String(adminNote).trim() || null, req.params.id],
+    );
+    if (!rowCount) return fail(res, 404, "Subscription not found");
+    res.json({ success: true });
+  } catch (error) { console.error(error); fail(res, 500, "Could not review payment"); }
+});
+
+app.patch("/api/admin/pages/:id", auth, admin, async (req, res) => {
+  const { status } = req.body || {};
+  if (!["connected","automation_active","paused"].includes(status)) return fail(res, 400, "Invalid automation status");
+  try {
+    const { rowCount } = await pool.query("UPDATE chefox.facebook_pages SET status=$1 WHERE id=$2", [status, req.params.id]);
+    if (!rowCount) return fail(res, 404, "Facebook Page not found");
+    res.json({ success: true });
+  } catch (error) { console.error(error); fail(res, 500, "Could not update automation"); }
+});
+
+app.use((_req, res) => fail(res, 404, "Not found"));
+app.listen(port, "0.0.0.0", () => console.log("Chefox API listening on port " + port));
+process.on("SIGTERM", async () => { await pool.end(); process.exit(0); });
