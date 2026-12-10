@@ -1,4 +1,7 @@
 import express from "express";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 import pg from "pg";
 import {
   randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual,
@@ -211,5 +214,19 @@ app.patch("/api/admin/pages/:id", auth, admin, async (req, res) => {
 });
 
 app.use((_req, res) => fail(res, 404, "Not found"));
-app.listen(port, "0.0.0.0", () => console.log("Chefox API listening on port " + port));
+const currentDir = dirname(fileURLToPath(import.meta.url));
+async function start() {
+  try {
+    const migrationPath = resolve(currentDir, "../migrations/001_chefox_core.sql");
+    const migrationSql = await readFile(migrationPath, "utf8");
+    await pool.query(migrationSql);
+    console.log("Chefox PostgreSQL schema is ready");
+    app.listen(port, "0.0.0.0", () => console.log("Chefox API listening on port " + port));
+  } catch (error) {
+    console.error("Chefox API startup failed:", error);
+    await pool.end();
+    process.exit(1);
+  }
+}
+void start();
 process.on("SIGTERM", async () => { await pool.end(); process.exit(0); });
