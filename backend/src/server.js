@@ -31,6 +31,12 @@ function authRateLimit(keyForRequest) {
     const now = Date.now();
     let entry = authAttempts.get(key);
     if (!entry || entry.resetAt <= now) {
+      if (!entry && authAttempts.size >= 10000) {
+        for (const [storedKey, storedEntry] of authAttempts) {
+          if (storedEntry.resetAt <= now) authAttempts.delete(storedKey);
+        }
+        if (authAttempts.size >= 10000) authAttempts.delete(authAttempts.keys().next().value);
+      }
       entry = { count: 0, resetAt: now + AUTH_WINDOW_MS };
       authAttempts.set(key, entry);
     }
@@ -39,11 +45,6 @@ function authRateLimit(keyForRequest) {
       return fail(res, 429, "Too many attempts. Please try again later.");
     }
     entry.count += 1;
-    if (authAttempts.size > 10000) {
-      for (const [storedKey, storedEntry] of authAttempts) {
-        if (storedEntry.resetAt <= now) authAttempts.delete(storedKey);
-      }
-    }
     next();
   };
 }
