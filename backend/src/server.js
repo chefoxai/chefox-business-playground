@@ -183,7 +183,8 @@ app.post("/api/auth/signup", authRateLimit((req) => "signup:" + String(req.body?
   if (password.length < 8 || password.length > 200) return fail(res, 400, "Password must be at least 8 characters");
   try {
     const hash = await passwordHash(password);
-    // Public signup must never grant administrator privileges based on an email address.\n    const role = "user";
+    // Public signup must never grant administrator privileges based on an email address.
+    const role = "user";
     const { rows } = await pool.query(
       "INSERT INTO chefox.users(full_name,username,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,full_name,username,email,role,created_at",
       [fullName, username, email, hash, role],
