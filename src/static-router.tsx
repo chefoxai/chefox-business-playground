@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   createRouter,
+  createRoute,
   Outlet,
 } from "@tanstack/react-router";
 import { Toaster } from "@/components/ui/sonner";
@@ -11,13 +12,9 @@ import { Route as AboutRouteImport } from "./routes/about";
 import { Route as ContactRouteImport } from "./routes/contact";
 import { Route as DashboardRouteImport } from "./routes/dashboard";
 import { Route as FeaturesRouteImport } from "./routes/features";
-import { Route as ForgotPasswordRouteImport } from "./routes/forgot-password";
 import { Route as HowItWorksRouteImport } from "./routes/how-it-works";
-import { Route as LoginRouteImport } from "./routes/login";
 import { Route as PricingRouteImport } from "./routes/pricing";
 import { Route as PrivacyRouteImport } from "./routes/privacy";
-import { Route as ResetPasswordRouteImport } from "./routes/reset-password";
-import { Route as SignupRouteImport } from "./routes/signup";
 import { Route as TermsRouteImport } from "./routes/terms";
 import { Route as DashboardIndexRouteImport } from "./routes/dashboard.index";
 import { Route as DashboardAnalyticsRouteImport } from "./routes/dashboard.analytics";
@@ -74,19 +71,9 @@ const FeaturesRoute = FeaturesRouteImport.update({
   path: "/features",
   getParentRoute: () => StaticRootRoute,
 } as any);
-const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
-  id: "/forgot-password",
-  path: "/forgot-password",
-  getParentRoute: () => StaticRootRoute,
-} as any);
 const HowItWorksRoute = HowItWorksRouteImport.update({
   id: "/how-it-works",
   path: "/how-it-works",
-  getParentRoute: () => StaticRootRoute,
-} as any);
-const LoginRoute = LoginRouteImport.update({
-  id: "/login",
-  path: "/login",
   getParentRoute: () => StaticRootRoute,
 } as any);
 const PricingRoute = PricingRouteImport.update({
@@ -97,16 +84,6 @@ const PricingRoute = PricingRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: "/privacy",
   path: "/privacy",
-  getParentRoute: () => StaticRootRoute,
-} as any);
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: "/reset-password",
-  path: "/reset-password",
-  getParentRoute: () => StaticRootRoute,
-} as any);
-const SignupRoute = SignupRouteImport.update({
-  id: "/signup",
-  path: "/signup",
   getParentRoute: () => StaticRootRoute,
 } as any);
 const TermsRoute = TermsRouteImport.update({
@@ -172,6 +149,40 @@ const DashboardRouteWithChildren = DashboardRoute._addFileChildren({
   DashboardSettingsRoute,
   DashboardSubscriptionRoute,
 } as any);
+
+function StaticAccountNotice() {
+  return (
+    <main className="min-h-screen flex flex-col items-center justify-center gap-4 p-8 text-center">
+      <h1 className="text-2xl font-bold">Account access is not enabled in this demo</h1>
+      <p className="max-w-lg text-muted-foreground">
+        This public preview uses sample data only. Customer registration and login will be
+        available when the live Chefox AI service is connected.
+      </p>
+      <a className="text-primary underline" href={import.meta.env.BASE_URL}>Return to Chefox AI</a>
+    </main>
+  );
+}
+
+const LoginRoute = createRoute({
+  getParentRoute: () => StaticRootRoute,
+  path: "/login",
+  component: StaticAccountNotice,
+});
+const SignupRoute = createRoute({
+  getParentRoute: () => StaticRootRoute,
+  path: "/signup",
+  component: StaticAccountNotice,
+});
+const ForgotPasswordRoute = createRoute({
+  getParentRoute: () => StaticRootRoute,
+  path: "/forgot-password",
+  component: StaticAccountNotice,
+});
+const ResetPasswordRoute = createRoute({
+  getParentRoute: () => StaticRootRoute,
+  path: "/reset-password",
+  component: StaticAccountNotice,
+});
 
 const staticRouteTree = StaticRootRoute._addFileChildren({
   IndexRoute,
