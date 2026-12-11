@@ -1,6 +1,7 @@
 import { writeFile, readFile, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-const output = resolve("dist-pages");
+// TanStack Start emits the browser-ready GitHub Pages site in dist-pages/client.
+const output = resolve("dist-pages/client");
 const html = await readFile(resolve(output, "index.html"), "utf8");
 const match = html.match(/src="([^\"]+)\/assets\//);
 const base = match?.[1] ? `${match[1]}/` : "/";
