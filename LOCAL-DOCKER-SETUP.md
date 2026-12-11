@@ -13,13 +13,13 @@ All host ports bind to loopback only. Do not remove the `127.0.0.1` binding or e
 ## First-time setup (Ubuntu / WSL)
 
 1. Copy `.env.example` to `.env` only if you are creating a new local environment. For an existing environment, preserve its current values and add only the missing variables.
-2. Set `JWT_SECRET` to a unique random value of at least 32 characters. Do not reuse the PostgreSQL password or n8n encryption key. Set `CORS_ORIGINS` to the exact frontend origins, normally `https://chefoxai.com,https://www.chefoxai.com`. Keep `.env` private; never commit it.
+2. Set `JWT_SECRET` to a unique random value of at least 32 characters. Do not reuse the PostgreSQL password or n8n encryption key. Set `CORS_ORIGINS` to the exact frontend origins, normally `https://chefoxai.com,https://www.chefoxai.com`, and keep `COOKIE_SECURE=true` for HTTPS. Keep `.env` private; never commit it.
 3. Run `docker compose config --quiet` before applying any changes. Then use `docker compose up -d --build api` to rebuild only the API service; do not remove volumes.
 4. Check with `docker compose ps`.
 5. Test the API using `curl http://localhost:3001/health` and `curl http://localhost:3001/api/plans`.
 6. Open n8n at `http://localhost:5678`. Its existing owner account and workflows should remain in place.
 
-## Connect the GitHub Pages frontend
+## Authentication security\n\n- Customer sessions are stored in an API-issued `HttpOnly; Secure; SameSite=Lax` cookie; frontend JavaScript does not read or store session tokens.\n- The API enables credentialed CORS only for exact origins in `CORS_ORIGINS`; do not use `*`. Authenticated write requests also validate the browser `Origin`.\n- Keep the API on HTTPS in production. `COOKIE_SECURE=true` is the default; set it to `false` only for isolated local HTTP development.\n- Existing browser bearer-token sessions are not migrated; users will need to sign in again after this update.\n\n## Connect the GitHub Pages frontend
 
 1. Create a GitHub Actions repository variable named `CHEFOX_API_URL` with the public HTTPS origin of the Chefox API (no trailing slash). Do not use `localhost` or `127.0.0.1` for customers.
 2. Set `CORS_ORIGINS` in the API `.env` to the exact frontend origins, for example `https://chefoxai.com,https://www.chefoxai.com` (origins only; no paths).
