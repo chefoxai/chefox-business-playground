@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { getAccessToken, loadCurrentUser, setAccessToken, toSession, type ChefoxSession, type ChefoxUser } from "@/lib/chefox/api";
+import { endApiSession, loadCurrentUser, toSession, type ChefoxSession, type ChefoxUser } from "@/lib/chefox/api";
 type SessionContextValue = { session: ChefoxSession | null; loading: boolean; user: ChefoxUser | null; signOut: () => void };
 const SessionContext = createContext<SessionContextValue | undefined>(undefined);
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -26,7 +26,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     window.addEventListener("storage", changed);
     return () => { mounted = false; window.removeEventListener("chefox-auth-change", changed); window.removeEventListener("storage", changed); };
   }, [queryClient, router]);
-  const signOut = () => { setAccessToken(null); setSession(null); setUser(null); void queryClient.clear(); void router.navigate({ to: "/" }); };
+  const signOut = async () => { await endApiSession(); setSession(null); setUser(null); void queryClient.clear(); void router.navigate({ to: "/" }); };
   return <SessionContext.Provider value={{ session, loading, user, signOut }}>{children}</SessionContext.Provider>;
 }
 export function useSession() {
