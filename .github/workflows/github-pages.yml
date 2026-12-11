@@ -1,12 +1,5 @@
 name: Deploy Chefox AI demo to GitHub Pages
 on:
-  push:
-    branches:
-      - fix/github-pages-client-router
-  pull_request:
-    branches:
-      - setup/local-docker-backend
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
   contents: read
