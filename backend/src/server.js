@@ -18,7 +18,35 @@ const allowedOrigins = (process.env.CORS_ORIGINS || "").split(",").map((v) => v.
 const adminEmails = new Set((process.env.ADMIN_EMAILS || "").split(",").map((v) => v.trim().toLowerCase()).filter(Boolean));
 
 app.disable("x-powered-by");
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "32kb" }));
+
+// Small per-process throttles for public credential endpoints. For a multi-instance
+// deployment, move these counters to a shared store (for example Redis).
+const authAttempts = new Map();
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_MAX_ATTEMPTS = 10;
+function authRateLimit(keyForRequest) {
+  return (req, res, next) => {
+    const key = String(keyForRequest(req) || req.ip || "unknown").slice(0, 300);
+    const now = Date.now();
+    let entry = authAttempts.get(key);
+    if (!entry || entry.resetAt <= now) {
+      entry = { count: 0, resetAt: now + AUTH_WINDOW_MS };
+      authAttempts.set(key, entry);
+    }
+    if (entry.count >= AUTH_MAX_ATTEMPTS) {
+      res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
+      return fail(res, 429, "Too many attempts. Please try again later.");
+    }
+    entry.count += 1;
+    if (authAttempts.size > 10000) {
+      for (const [storedKey, storedEntry] of authAttempts) {
+        if (storedEntry.resetAt <= now) authAttempts.delete(storedKey);
+      }
+    }
+    next();
+  };
+}
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin && (allowedOrigins.includes(origin) || allowedOrigins.includes("*"))) {
@@ -50,8 +78,13 @@ function verifyToken(token) {
   try { actual = Buffer.from(parts[2], "base64url"); } catch { return null; }
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
   try {
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    if (header.alg !== "HS256" || header.typ !== "JWT") return null;
     const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-    if (!payload.sub || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.sub !== "string" || !payload.sub ||
+        !Number.isInteger(payload.exp) || payload.exp <= now ||
+        !Number.isInteger(payload.iat) || payload.iat > now + 60) return null;
     return payload;
   } catch { return null; }
 }
@@ -62,9 +95,18 @@ function auth(req, res, next) {
   req.user = payload;
   next();
 }
-function admin(req, res, next) {
-  if (req.user?.role !== "admin") return fail(res, 403, "Admin access required");
-  next();
+async function admin(req, res, next) {
+  try {
+    // Read the current role from PostgreSQL so a revoked admin cannot keep
+    // using a previously issued seven-day token.
+    const { rows } = await pool.query("SELECT role FROM chefox.users WHERE id=$1", [req.user.sub]);
+    if (rows[0]?.role !== "admin") return fail(res, 403, "Admin access required");
+    req.user.role = rows[0].role;
+    next();
+  } catch (error) {
+    console.error("Admin authorization failed:", error.message);
+    fail(res, 503, "Could not verify administrator access");
+  }
 }
 async function passwordHash(password, salt = randomBytes(16).toString("hex")) {
   const key = await scrypt(password, salt, 64);
@@ -90,7 +132,7 @@ app.get("/api/plans", async (_req, res) => {
   } catch (error) { console.error(error); fail(res, 500, "Could not load packages"); }
 });
 
-app.post("/api/auth/signup", async (req, res) => {
+app.post("/api/auth/signup", authRateLimit((req) => "signup:" + String(req.body?.email || "").trim().toLowerCase()), async (req, res) => {
   const fullName = String(req.body?.fullName || "").trim();
   const username = String(req.body?.username || "").trim().toLowerCase();
   const email = String(req.body?.email || "").trim().toLowerCase();
@@ -114,7 +156,7 @@ app.post("/api/auth/signup", async (req, res) => {
   }
 });
 
-app.post("/api/auth/login", async (req, res) => {
+app.post("/api/auth/login", authRateLimit((req) => "login:" + String(req.body?.identifier || "").trim().toLowerCase()), async (req, res) => {
   const identifier = String(req.body?.identifier || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
   if (!identifier || !password) return fail(res, 400, "Enter your username/email and password");
@@ -217,6 +259,9 @@ app.use((_req, res) => fail(res, 404, "Not found"));
 const currentDir = dirname(fileURLToPath(import.meta.url));
 async function start() {
   try {
+    if (!jwtSecret || jwtSecret.length < 32) {
+      throw new Error("JWT_SECRET must be configured with at least 32 characters before the API can start");
+    }
     const migrationPath = resolve(currentDir, "../migrations/001_chefox_core.sql");
     const migrationSql = await readFile(migrationPath, "utf8");
     await pool.query(migrationSql);
