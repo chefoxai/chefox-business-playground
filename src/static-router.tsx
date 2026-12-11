@@ -31,9 +31,8 @@ import { Route as AuthenticatedRouteImport } from "./routes/_authenticated/route
 import { Route as AccountRouteImport } from "./routes/_authenticated/account";
 import { Route as AdminRouteImport } from "./routes/_authenticated/admin";
 
-// GitHub Pages is a client-only demo. It intentionally has its own root and route
-// tree so the export never imports TanStack Start's server runtime, auth middleware,
-// protected account routes, or server-only API callbacks.
+// GitHub Pages uses a client-only route tree, while customer authentication and
+// protected account data are handled by the separately hosted Chefox API.
 const StaticRootRoute = createRootRouteWithContext<{
   queryClient: QueryClient;
 }>()({
