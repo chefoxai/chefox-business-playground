@@ -1,38 +1,62 @@
-# Chefox AI — Local Docker backend
+# Chefox AI — Local Docker backend and domain deployment
 
-The current frontend remains hosted separately. This folder adds a local PostgreSQL database, a small API health-check service, and n8n.
+This deployment keeps the frontend on GitHub Pages and runs the API, PostgreSQL, n8n, and Cloudflare Tunnel connector on the owner's Windows/WSL2 Docker host.
 
-## Services
+## Public URLs
 
-- PostgreSQL 16: application database; n8n uses its own `n8n` schema in the same database.
-- API: Node.js service on `127.0.0.1:3001`; health endpoint at `/health`, local PostgreSQL auth and account endpoints under `/api`.
-- n8n: local workflow editor at `http://localhost:5678`.
+- Website: `https://chefoxai.com` (GitHub Pages)
+- API: `https://api.chefoxai.com` (Cloudflare Tunnel → `api:3001`)
+- n8n webhooks: `https://hooks.chefoxai.com` (Cloudflare Tunnel → Caddy webhook gateway → n8n)
+- n8n editor: `http://localhost:5678` only
 
-All host ports bind to loopback only. Do not remove the `127.0.0.1` binding or expose PostgreSQL directly to the internet.
+PostgreSQL is private. Do not add a public hostname for PostgreSQL, the Docker daemon, or the n8n editor.
+
+## Docker services
+
+- PostgreSQL 16: application schema `chefox` and separate n8n schema `n8n`.
+- API: Node.js service on `127.0.0.1:3001`.
+- n8n: editor on `127.0.0.1:5678`; its external webhook base URL is `https://hooks.chefoxai.com/`.
+- `webhook-gateway`: Caddy only forwards `/webhook/*`, `/webhook-test/*`, and `/webhook-waiting/*` to n8n. All other paths return 404.
+- `cloudflared`: runs a remotely-managed Cloudflare Named Tunnel using a token stored only in the local `.env`.
+
+All host ports remain bound to loopback. The Cloudflare connector reaches API and gateway over the private Compose network.
 
 ## First-time setup (Ubuntu / WSL)
 
 1. Copy `.env.example` to `.env`.
-2. Replace `POSTGRES_PASSWORD`, `N8N_ENCRYPTION_KEY`, and `JWT_SECRET` with three different random values (JWT secret at least 32 characters). Set `CORS_ORIGINS` to your exact GitHub Pages origin. Keep `.env` private; never commit it.
-3. From the repository root, run `docker compose up -d --build`.
-4. Check with `docker compose ps`.
-5. The API applies the idempotent Chefox schema migration at startup. Test it using `curl http://localhost:3001/health` and `curl http://localhost:3001/api/plans`.
-6. Open n8n at `http://localhost:5678` and create its owner account.
+2. Set unique strong values for `POSTGRES_PASSWORD`, `N8N_ENCRYPTION_KEY`, and `JWT_SECRET` (at least 32 random characters). Set `ADMIN_EMAILS` to the email you will use for the first administrator account.
+3. In Cloudflare Zero Trust, create a remotely-managed tunnel named `chefox-production`. Choose Docker as the connector environment and copy its token directly into `CLOUDFLARED_TUNNEL_TOKEN` in the local `.env`. Do not send the token in chat, screenshots, or GitHub.
+4. In that tunnel's published application routes, add:
+   - Hostname `api.chefoxai.com` → service `http://api:3001`
+   - Hostname `hooks.chefoxai.com` → service `http://webhook-gateway:80`
+   Cloudflare creates the corresponding proxied DNS records. The connector and origin services must remain on this Compose network.
+5. Run `docker compose config --quiet`, then `docker compose up -d --build`.
+6. Check `docker compose ps`, `curl http://localhost:3001/health`, and `curl https://api.chefoxai.com/health`.
+7. Open n8n at `http://localhost:5678`. The editor is not routed through Cloudflare. Existing Messenger workflows should keep their current webhook path; update their production webhook URL to `https://hooks.chefoxai.com/webhook/<your-existing-path>` after testing.
+8. Confirm that `https://hooks.chefoxai.com/` returns 404 and that a real test webhook works. This verifies the editor root is not publicly exposed.
 
-## Connect the GitHub Pages frontend
+## GitHub Pages custom domain
 
-1. Create a GitHub Actions repository variable named `CHEFOX_API_URL` with the public HTTPS origin of the Chefox API (no trailing slash). Do not use `localhost` or `127.0.0.1` for customers.
-2. Set `CORS_ORIGINS` in the API `.env` to the exact Pages origin, for example `https://chefoxai.github.io` (origin only; no repository path).
-3. The Pages workflow injects `CHEFOX_API_URL` into `VITE_CHEFOX_API_URL` at build time. Re-run the GitHub Pages deployment after setting the variable.
-4. The API must be reachable over HTTPS from the browser. A temporary tunnel can be used for testing, but a rotating quick-tunnel URL requires updating both the GitHub variable and API CORS setting after it changes.
+1. In the repository `chefoxai/chefox-business-playground`, open Settings → Pages and set the custom domain to `chefoxai.com` before changing DNS.
+2. In Cloudflare DNS, configure the GitHub Pages apex A records:
+   - `185.199.108.153`
+   - `185.199.109.153`
+   - `185.199.110.153`
+   - `185.199.111.153`
+3. Add `www` as a CNAME to `chefoxai.github.io` if you want the www alias. Avoid conflicting apex A/AAAA records. Start with DNS-only while GitHub provisions the HTTPS certificate; then verify GitHub Pages HTTPS before changing proxy settings.
+4. In repository Settings → Secrets and variables → Actions → Variables, create `CHEFOX_API_URL` = `https://api.chefoxai.com`.
+5. Set the API `CORS_ORIGINS` to the exact website origins in `.env`: `https://chefoxai.com,https://www.chefoxai.com`. Recreate the API container after changing it: `docker compose up -d --force-recreate api`.
+6. Run the GitHub Pages deployment workflow after setting the variable and custom domain.
 
-To make an existing account an administrator, either include its email in the server-only `ADMIN_EMAILS` before signup, or run a trusted SQL update against `chefox.users` from the database administrator session. Never expose database credentials or admin controls in the frontend.
+## Startup and recovery
 
-## Important limitations
+All services use `restart: unless-stopped`. Enable Docker Desktop → Settings → General → Start Docker Desktop when you sign in, and enable WSL integration for the Ubuntu distribution. The PC must be powered on and online for local API and automations to serve customers. Test a full Windows restart before announcing production availability.
 
-- The local PostgreSQL API now provides signup, login, account overview, plan listing, subscription submission, and admin review endpoints. The existing website UI still needs its Supabase client flows migrated to these endpoints before the complete signup-to-dashboard journey works.
-- The PC and Docker must stay running for local API and n8n workflows to work.
-- A public HTTPS tunnel is required for Facebook webhooks and for the cloud frontend to call the local API. Do not expose PostgreSQL or the Docker daemon through that tunnel.
-- The first database initialization scripts run only when the PostgreSQL data volume is empty.
-- Back up the PostgreSQL volume and n8n volume before upgrades or destructive changes.
-- Do not add provider API keys, Meta tokens, Gemini keys, or database passwords to frontend code or Git.
+## Security and production limitations
+
+- Never expose PostgreSQL, Docker, or the n8n editor publicly.
+- The Caddy gateway only forwards webhook paths; it does not expose the n8n UI or REST editor endpoints.
+- Keep all credentials and provider tokens in local environment variables or an appropriate secret store, never in frontend code or Git.
+- Back up both PostgreSQL and n8n volumes before upgrades.
+- This stack is an initial self-hosted deployment, not high availability. If the PC or internet is offline, API and automation stop.
+- Before accepting paying customers, finish Meta OAuth callback/token handling, workflow provisioning per customer, password reset/email verification, payment verification, rate limiting, security review, and end-to-end tests. Manual bKash/Nagad transaction-ID review is not automatic payment processing.
