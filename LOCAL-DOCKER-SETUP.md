@@ -27,7 +27,13 @@ All host ports bind to loopback only. Do not remove the `127.0.0.1` binding or e
 4. The API must be reachable over HTTPS from the browser. A temporary tunnel can be used for testing, but a rotating quick-tunnel URL requires updating both the GitHub variable and API CORS setting after it changes.
 5. Keep the n8n editor private. Expose only the required webhook endpoint through a separately configured, access-controlled tunnel or reverse proxy.
 
-To make an existing account an administrator, use a trusted SQL update from the database administrator session. For a new first administrator, configure its exact email in server-only `ADMIN_EMAILS` before signup. Never expose database credentials, admin controls, or Meta page tokens in frontend code or Git.
+Public signup always creates a normal user. Never grant admin based on an email address supplied during signup. After creating the trusted owner account, grant admin only from a trusted database administrator session, for example:
+
+```sql
+UPDATE chefox.users SET role = 'admin' WHERE email = 'owner@example.com';
+```
+
+Verify the exact email and affected row before running this statement. Never expose database credentials, admin controls, or Meta page tokens in frontend code or Git.
 
 ## Optional Cloudflare Tunnel for the API\n\nThe Compose file includes an opt-in `cloudflared` profile. It is not started by normal Compose commands and it routes only to the API container; it does not expose PostgreSQL or the n8n editor.\n\n1. In Cloudflare Zero Trust, create a named Cloudflare Tunnel and copy its tunnel token.\n2. Add the token to the existing local `.env` as `CLOUDFLARE_TUNNEL_TOKEN=...`. Never paste it into chat or commit it.\n3. In the tunnel public-hostname settings, route `api.chefoxai.com` to `http://api:3001` (the Docker Compose service name). Do not create a public hostname for `postgres` or `n8n`.\n4. Start only the optional connector with `docker compose --profile tunnel up -d cloudflared`. The API remains bound to `127.0.0.1:3001` on the Windows/WSL host; Cloudflare Tunnel reaches it over the private Compose network.\n5. Set GitHub Actions repository variable `CHEFOX_API_URL` to `https://api.chefoxai.com`, then redeploy Pages. Keep `CORS_ORIGINS=https://chefoxai.com,https://www.chefoxai.com` and `COOKIE_SECURE=true`.\n6. Verify `https://api.chefoxai.com/health` and `https://api.chefoxai.com/api/plans` before enabling customer signup.\n\nIf you stop the Cloudflare Tunnel container or turn off the PC, the API will no longer be reachable.\n\n## Important limitations
 
