@@ -19,6 +19,12 @@ jobs:
         run: bun run test
       - name: Check API JavaScript syntax
         run: node --check backend/src/server.js
+      - name: Validate Docker Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci-only-postgres-password
+          JWT_SECRET: ci-only-jwt-secret-at-least-32-characters-long
+          N8N_ENCRYPTION_KEY: ci-only-n8n-encryption-key-at-least-32
+        run: docker compose config --quiet
       - name: Build local API container
         run: docker build -t chefox-api-check ./backend
       - name: Build GitHub Pages frontend
