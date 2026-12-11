@@ -29,7 +29,7 @@ const AUTH_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_MAX_ATTEMPTS = 10;
 function authRateLimit(keyForRequest) {
   return (req, res, next) => {
-    const key = String(keyForRequest(req) || req.ip || "unknown").slice(0, 300);
+    const key = String((req.ip || "unknown") + ":" + (keyForRequest(req) || "unknown")).slice(0, 300);
     const now = Date.now();
     let entry = authAttempts.get(key);
     if (!entry || entry.resetAt <= now) {
@@ -82,6 +82,7 @@ function setSessionCookie(res, token) {
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
+    "Priority=High",
     "Max-Age=" + (7 * 24 * 60 * 60),
   ];
   if (cookieSecure) attributes.push("Secure");
@@ -89,7 +90,7 @@ function setSessionCookie(res, token) {
   res.setHeader("Cache-Control", "no-store");
 }
 function clearSessionCookie(res) {
-  const attributes = [sessionCookieName + "=", "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
+  const attributes = [sessionCookieName + "=", "Path=/", "HttpOnly", "SameSite=Lax", "Priority=High", "Max-Age=0"];
   if (cookieSecure) attributes.push("Secure");
   res.setHeader("Set-Cookie", attributes.join("; "));
   res.setHeader("Cache-Control", "no-store");
