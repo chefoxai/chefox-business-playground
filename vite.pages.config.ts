@@ -13,7 +13,6 @@ export default defineConfig({
     tanstackStart({
       srcDirectory: "../src",
       router: { entry: "static-router.tsx" },
-      spa: { enabled: true },
       prerender: { enabled: false },
     }),
     react(),
