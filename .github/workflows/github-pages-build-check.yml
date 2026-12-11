@@ -1,6 +1,17 @@
 name: GitHub Pages build check
 
 on:
+  push:
+    branches:
+      - fix/github-pages-client-router
+    paths:
+      - "src/**"
+      - "static/**"
+      - "scripts/prepare-pages.mjs"
+      - "vite.pages.config.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/github-pages-build-check.yml"
   pull_request:
     branches:
       - setup/local-docker-backend
