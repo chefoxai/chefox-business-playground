@@ -4,13 +4,15 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { resolve } from "node:path";
 
-// The Start plugin supplies TanStack's virtual-module resolution. SPA mode keeps
-// the GitHub Pages export client-rendered; the static entry uses its own demo router.
+// Use the repository's real src directory while selecting the isolated,
+// client-only router for the GitHub Pages demo.
 export default defineConfig({
   root: "static",
   plugins: [
     tailwindcss(),
     tanstackStart({
+      srcDirectory: "../src",
+      router: { entry: "static-router.tsx" },
       spa: { enabled: true },
       prerender: { enabled: false },
     }),
