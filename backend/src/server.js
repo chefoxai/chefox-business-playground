@@ -16,6 +16,8 @@ const scrypt = promisify(scryptCallback);
 const jwtSecret = process.env.JWT_SECRET;
 const allowedOrigins = (process.env.CORS_ORIGINS || "").split(",").map((v) => v.trim()).filter(Boolean);
 const adminEmails = new Set((process.env.ADMIN_EMAILS || "").split(",").map((v) => v.trim().toLowerCase()).filter(Boolean));
+const sessionCookieName = "chefox_session";
+const cookieSecure = process.env.COOKIE_SECURE !== "false";
 
 app.disable("x-powered-by");
 app.use(express.json({ limit: "32kb" }));
@@ -50,10 +52,12 @@ function authRateLimit(keyForRequest) {
 }
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin && (allowedOrigins.includes(origin) || allowedOrigins.includes("*"))) {
-    res.setHeader("Access-Control-Allow-Origin", allowedOrigins.includes("*") ? "*" : origin);
+  if (origin && !allowedOrigins.includes(origin)) return fail(res, 403, "Origin is not allowed");
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Vary", "Origin");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
   }
   if (req.method === "OPTIONS") return res.sendStatus(204);
@@ -61,6 +65,35 @@ app.use((req, res, next) => {
 });
 
 function fail(res, status, message) { return res.status(status).json({ error: message }); }
+function readCookie(req, name) {
+  const raw = req.headers.cookie || "";
+  for (const part of raw.split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() === name) {
+      try { return decodeURIComponent(part.slice(index + 1).trim()); } catch { return ""; }
+    }
+  }
+  return "";
+}
+function setSessionCookie(res, token) {
+  const attributes = [
+    sessionCookieName + "=" + encodeURIComponent(token),
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=" + (7 * 24 * 60 * 60),
+  ];
+  if (cookieSecure) attributes.push("Secure");
+  res.setHeader("Set-Cookie", attributes.join("; "));
+  res.setHeader("Cache-Control", "no-store");
+}
+function clearSessionCookie(res) {
+  const attributes = [sessionCookieName + "=", "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
+  if (cookieSecure) attributes.push("Secure");
+  res.setHeader("Set-Cookie", attributes.join("; "));
+  res.setHeader("Cache-Control", "no-store");
+}
 function signToken(user) {
   if (!jwtSecret || jwtSecret.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters");
   const now = Math.floor(Date.now() / 1000);
@@ -90,9 +123,15 @@ function verifyToken(token) {
   } catch { return null; }
 }
 function auth(req, res, next) {
-  const token = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : "";
+  const token = readCookie(req, sessionCookieName);
   const payload = verifyToken(token);
   if (!payload) return fail(res, 401, "Please log in to continue");
+  // Cookie-authenticated writes must originate from one of the explicitly
+  // allowed frontend origins to prevent cross-site request forgery.
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+      (!req.headers.origin || !allowedOrigins.includes(req.headers.origin))) {
+    return fail(res, 403, "Request origin could not be verified");
+  }
   req.user = payload;
   next();
 }
@@ -150,7 +189,8 @@ app.post("/api/auth/signup", authRateLimit((req) => "signup:" + String(req.body?
       [fullName, username, email, hash, role],
     );
     const user = rows[0];
-    res.status(201).json({ user, accessToken: signToken(user) });
+    setSessionCookie(res, signToken(user));
+    res.status(201).json({ user });
   } catch (error) {
     if (error.code === "23505") return fail(res, 409, "That username or email is already registered");
     console.error(error); fail(res, 500, "Could not create your account");
@@ -169,8 +209,14 @@ app.post("/api/auth/login", authRateLimit((req) => "login:" + String(req.body?.i
     const user = rows[0];
     if (!user || !(await passwordMatches(password, user.password_hash))) return fail(res, 401, "Invalid username/email or password");
     delete user.password_hash;
-    res.json({ user, accessToken: signToken(user) });
+    setSessionCookie(res, signToken(user));
+    res.json({ user });
   } catch (error) { console.error(error); fail(res, 500, "Could not log in"); }
+});
+
+app.post("/api/auth/logout", (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ success: true });
 });
 
 app.get("/api/auth/me", auth, async (req, res) => {
