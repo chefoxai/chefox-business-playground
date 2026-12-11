@@ -2,7 +2,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
-// Independent client-only export: no server runtime, secrets, or external API calls.
+
+// A pure client-side Vite build for GitHub Pages. The dedicated static router
+// avoids TanStack Start's server runtime and leaves the production app config alone.
 export default defineConfig({
   root: "static",
   plugins: [react(), tailwindcss()],
