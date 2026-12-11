@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { endApiSession, loadCurrentUser, toSession, type ChefoxSession, type ChefoxUser } from "@/lib/chefox/api";
-type SessionContextValue = { session: ChefoxSession | null; loading: boolean; user: ChefoxUser | null; signOut: () => void };
+type SessionContextValue = { session: ChefoxSession | null; loading: boolean; user: ChefoxUser | null; signOut: () => Promise<void> };
 const SessionContext = createContext<SessionContextValue | undefined>(undefined);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<ChefoxSession | null>(null);
@@ -16,8 +16,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const result = await loadCurrentUser();
       if (!mounted) return;
       setUser(result?.user ?? null);
-      const token = getAccessToken();
-      setSession(result && token ? toSession(result.user, token) : null);
+      setSession(result ? toSession(result.user) : null);
       setLoading(false);
     };
     void sync();
