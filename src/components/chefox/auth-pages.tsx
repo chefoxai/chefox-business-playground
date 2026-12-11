@@ -23,7 +23,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
       const result = signup
         ? await signUpAccount({ fullName: String(form.get("fullName") ?? "").trim(), username: String(form.get("username") ?? "").trim().toLowerCase(), email: String(form.get("email") ?? "").trim().toLowerCase(), password })
         : await signInWithIdentifier({ data: { identifier: String(form.get("identifier") ?? ""), password } });
-      setAccessToken(result.accessToken);
+      setAccessToken(null);
       const destination = search.redirect?.startsWith("/") && !search.redirect.startsWith("//") ? search.redirect : "/account";
       await navigate({ href: destination });
     } catch (caught) {
