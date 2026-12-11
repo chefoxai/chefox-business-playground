@@ -28,7 +28,7 @@ services:
       PORT: 3001
       DATABASE_URL: postgres://${POSTGRES_USER:-chefox}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chefox_ai}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://chefoxai.com,https://www.chefoxai.com}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
     depends_on:
       postgres:
@@ -44,6 +44,9 @@ services:
       N8N_HOST: ${N8N_HOST:-localhost}
       N8N_PORT: 5678
       N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      N8N_EDITOR_BASE_URL: ${N8N_EDITOR_BASE_URL:-http://localhost:5678/}
+      WEBHOOK_URL: ${WEBHOOK_URL:-https://hooks.chefoxai.com/}
+      N8N_PROXY_HOPS: 1
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
       N8N_SECURE_COOKIE: "false"
       N8N_RUNNERS_ENABLED: "true"
@@ -63,6 +66,24 @@ services:
       - chefox_n8n_data:/home/node/.n8n
     ports:
       - "127.0.0.1:5678:5678"
+
+  webhook-gateway:
+    image: caddy:2-alpine
+    container_name: chefox-webhook-gateway
+    restart: unless-stopped
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - n8n
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: chefox-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TUNNEL_TOKEN:?Set CLOUDFLARED_TUNNEL_TOKEN in .env}
+    depends_on:
+      - api
+      - webhook-gateway
 
 volumes:
   chefox_postgres_data:
