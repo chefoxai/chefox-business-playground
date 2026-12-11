@@ -21,7 +21,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
   async function signOut() {
-    endSession();
+    await endSession();
     await navigate({ to: "/login", replace: true, search: {} });
   }
 
