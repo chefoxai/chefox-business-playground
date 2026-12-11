@@ -1,0 +1,9 @@
+:80 {
+  @n8n_webhooks path /webhook/* /webhook-test/* /webhook-waiting/*
+  handle @n8n_webhooks {
+    reverse_proxy n8n:5678
+  }
+  handle {
+    respond "Not Found" 404
+  }
+}
