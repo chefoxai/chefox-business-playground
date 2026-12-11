@@ -189,7 +189,7 @@ const staticRouteTree = StaticRootRoute._addFileChildren({
   TermsRoute,
 } as any);
 
-export function getStaticRouter() {
+export function getRouter() {
   const queryClient = new QueryClient();
 
   return createRouter({
@@ -200,3 +200,5 @@ export function getStaticRouter() {
     defaultPreloadStaleTime: 0,
   });
 }
+
+export const getStaticRouter = getRouter;
