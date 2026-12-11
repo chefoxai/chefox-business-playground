@@ -24,6 +24,6 @@ jobs:
       - run: node scripts/prepare-pages.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist-pages
+          path: dist-pages/client
       - uses: actions/deploy-pages@v4
         id: deployment
