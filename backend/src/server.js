@@ -15,7 +15,6 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const scrypt = promisify(scryptCallback);
 const jwtSecret = process.env.JWT_SECRET;
 const allowedOrigins = (process.env.CORS_ORIGINS || "").split(",").map((v) => v.trim()).filter(Boolean);
-const adminEmails = new Set((process.env.ADMIN_EMAILS || "").split(",").map((v) => v.trim().toLowerCase()).filter(Boolean));
 const sessionCookieName = "chefox_session";
 const cookieSecure = process.env.COOKIE_SECURE !== "false";
 
@@ -184,7 +183,7 @@ app.post("/api/auth/signup", authRateLimit((req) => "signup:" + String(req.body?
   if (password.length < 8 || password.length > 200) return fail(res, 400, "Password must be at least 8 characters");
   try {
     const hash = await passwordHash(password);
-    const role = adminEmails.has(email) ? "admin" : "user";
+    // Public signup must never grant administrator privileges based on an email address.\n    const role = "user";
     const { rows } = await pool.query(
       "INSERT INTO chefox.users(full_name,username,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,full_name,username,email,role,created_at",
       [fullName, username, email, hash, role],
