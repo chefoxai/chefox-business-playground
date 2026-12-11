@@ -1,0 +1,38 @@
+name: GitHub Pages build check
+
+on:
+  push:
+    branches:
+      - fix/github-pages-main-deploy
+    paths:
+      - "src/**"
+      - "static/**"
+      - "scripts/prepare-pages.mjs"
+      - "vite.pages.config.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/github-pages-build-check.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "static/**"
+      - "scripts/prepare-pages.mjs"
+      - "vite.pages.config.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/github-pages-build-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build:pages --base "/"
+      - run: node scripts/prepare-pages.mjs
