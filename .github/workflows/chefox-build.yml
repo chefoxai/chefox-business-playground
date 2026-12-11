@@ -17,6 +17,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Run frontend tests
         run: bun run test
+      - name: Check API JavaScript syntax
+        run: node --check backend/src/server.js
       - name: Build local API container
         run: docker build -t chefox-api-check ./backend
       - name: Build GitHub Pages frontend
