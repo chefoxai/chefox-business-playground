@@ -24,10 +24,10 @@ export const dashboardNav = [
   { label: "Overview", to: "/dashboard", icon: LayoutDashboard },
   { label: "Orders", to: "/dashboard/orders", icon: ShoppingBag },
   { label: "Products", to: "/dashboard/products", icon: Package },
-  { label: "AI Inbox", to: "/dashboard/inbox", icon: MessagesSquare },
+  { label: "Messenger activity", to: "/dashboard/inbox", icon: MessagesSquare },
   { label: "Courier management", to: "/dashboard/courier", icon: Truck },
   { label: "Analytics", to: "/dashboard/analytics", icon: ChartNoAxesCombined },
-  { label: "Profit & expenses", to: "/dashboard/profit", icon: Wallet },
+  { label: "Gross profit", to: "/dashboard/profit", icon: Wallet },
   { label: "Subscription", to: "/dashboard/subscription", icon: CreditCard },
   { label: "Settings", to: "/dashboard/settings", icon: Settings },
 ] as const;
