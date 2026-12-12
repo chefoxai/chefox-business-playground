@@ -53,8 +53,10 @@ The GitHub Pages deployment defaults to `https://api.chefoxai.com` if the option
 
 ## Meta and n8n tenant automation
 
-- Add the exact OAuth callback URL above to the Meta app's Valid OAuth Redirect URIs.
-- Configure the Page Webhooks callback URL as `https://api.chefoxai.com/api/public/facebook/webhook`, with the same `FACEBOOK_VERIFY_TOKEN`. Subscribe the Page object to `messages`; complete Meta App Review / Advanced Access for Page permissions before accepting customers outside the app roles.
+- Create a **separate Meta app for Chefox SaaS** and put that app's ID/secret in the Chefox `.env`. Keep the existing `massanger_automation` app and its GITOS webhook callback (`hooks.chefoxai.com`) unchanged; changing that app's callback would interrupt the existing GITOS workflow.
+- Add `https://api.chefoxai.com/api/public/facebook/callback` to the new Chefox app's Valid OAuth Redirect URIs.
+- Configure the new app's Page Webhooks callback as `https://api.chefoxai.com/api/public/facebook/webhook`, with the same `FACEBOOK_VERIFY_TOKEN`. Subscribe the Page object to `messages`; complete Meta App Review / Advanced Access for Page permissions before accepting customers outside the app roles.
+- Test with a separate test Facebook Page first. Do not connect GITOS to both apps while both automations are active, or customers may receive duplicate AI replies.
 - The API stores Page access tokens only as AES-256-GCM ciphertext, IV and authentication tag. Losing the encryption key makes stored tokens unrecoverable.
 - Import `automation/n8n/chefox-tenant-messenger.workflow.json` into the private n8n editor. Replace the internal-secret and Gemini placeholders, select a currently supported Gemini model, test with a test Page, then activate the workflow.
 - The shared workflow handles text-based product Q&A and multi-turn order collection. Attachments, voice/image understanding, automated returns and human handover are not included in this MVP.
