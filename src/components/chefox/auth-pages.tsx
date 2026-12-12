@@ -25,7 +25,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
     try {
       if (signup) {
         const email = String(form.get("email") ?? "").trim().toLowerCase();
-        const result = await signUpAccount({ fullName: String(form.get("fullName") ?? "").trim(), username: String(form.get("username") ?? "").trim().toLowerCase(), email, password });
+        const result = await signUpAccount({ fullName: String(form.get("fullName") ?? "").trim(), username: String(form.get("username") ?? "").trim().toLowerCase(), email, password, termsAccepted: form.get("termsAccepted") === "on" });
         setSignupEmail(result.email || email);
         setSignupMessage(result.message);
         setVerificationSent(true);
@@ -55,6 +55,10 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
           <label className="form-label" htmlFor="fullName">Full name</label><Input id="fullName" name="fullName" autoComplete="name" required minLength={2} maxLength={80} className="mb-4" />
           <label className="form-label" htmlFor="username">Username</label><Input id="username" name="username" autoComplete="username" required pattern="[a-z0-9_]{3,24}" title="3–24 lowercase letters, numbers or underscores" className="mb-4" />
           <label className="form-label" htmlFor="email">Email</label><Input id="email" name="email" type="email" autoComplete="email" required className="mb-4" />
+          <label className="flex items-start gap-2 text-xs text-muted-foreground mb-5">
+            <input type="checkbox" name="termsAccepted" required className="mt-0.5 accent-primary" />
+            <span>I agree to the <Link to="/terms" className="text-primary underline">Terms of Service</Link> and <Link to="/privacy" className="text-primary underline">Privacy Policy</Link>.</span>
+          </label>
         </>}
         {!signup && <><label className="form-label" htmlFor="identifier">Username or email</label><Input id="identifier" name="identifier" autoComplete="username" required className="mb-4" /></>}
         <label className="form-label" htmlFor="password">Password</label><Input id="password" name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={8} className="mb-4" />
