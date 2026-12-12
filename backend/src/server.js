@@ -463,10 +463,10 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
 app.post("/api/facebook/pages/:id/resubscribe", auth, authRateLimit(() => "facebook-resubscribe", 10), async (req, res) => {
   try {
     const { rows } = await pool.query(
-      "SELECT p.page_id,s.access_token_ciphertext,s.access_token_iv,s.access_token_auth_tag FROM chefox.facebook_pages p JOIN chefox.facebook_page_secrets s ON s.page_id=p.id WHERE p.id=$1 AND p.user_id=$2",
+      "SELECT p.page_id,s.access_token_ciphertext,s.access_token_iv,s.access_token_auth_tag FROM chefox.facebook_pages p JOIN chefox.facebook_page_secrets s ON s.page_id=p.id WHERE p.id=$1 AND p.user_id=$2 AND EXISTS (SELECT 1 FROM chefox.subscriptions sub WHERE sub.user_id=p.user_id AND sub.status='active' AND sub.current_period_end>now())",
       [req.params.id,req.user.sub],
     );
-    if (!rows[0]) return fail(res, 404, "Facebook Page not found");
+    if (!rows[0]) return fail(res, 404, "Facebook Page not found or package is inactive");
     const accessToken = decryptFacebookToken(rows[0]);
     const subscribed = await subscribeFacebookPage(String(rows[0].page_id),accessToken);
     await pool.query("UPDATE chefox.facebook_pages SET webhook_subscribed=$1 WHERE id=$2 AND user_id=$3", [subscribed,req.params.id,req.user.sub]);
