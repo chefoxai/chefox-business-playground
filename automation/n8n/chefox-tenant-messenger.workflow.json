@@ -100,12 +100,13 @@
       "position": [
         1160,
         240
-      ]
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const raw = ($json.candidates?.[0]?.content?.parts || []).map((part) => part.text || '').join('').trim();\nconst cleaned = raw.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\nconst parsed = JSON.parse(cleaned);\nconst event = $('Build AI Prompt').first().json;\nif (!parsed || typeof parsed.reply !== 'string') throw new Error('Gemini returned an invalid response format');\nconst order = parsed.order && typeof parsed.order === 'object' ? parsed.order : null;\nconst context = parsed.context && typeof parsed.context === 'object' && !Array.isArray(parsed.context) ? parsed.context : {};\nreturn [{ json: { ...event, reply: parsed.reply.slice(0, 1800), context, order } }];"
+        "jsCode": "const raw = ($json.candidates?.[0]?.content?.parts || []).map((part) => part.text || '').join('').trim();\nconst cleaned = raw.replace(/^\\x60\\x60\\x60(?:json)?\\s*/i, '').replace(/\\s*\\x60\\x60\\x60$/, '').trim();\nconst event = $('Build AI Prompt').first().json;\nconst fallback = {\n  ...event,\n  reply: 'দুঃখিত, এই মুহূর্তে উত্তর তৈরি করতে সমস্যা হচ্ছে। অনুগ্রহ করে একটু পরে আবার মেসেজ করুন, অথবা পেজে যোগাযোগ করুন।',\n  context: event.context && typeof event.context === 'object' ? event.context : {},\n  order: null,\n};\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch {\n  return [{ json: fallback }];\n}\nif (!parsed || typeof parsed.reply !== 'string') return [{ json: fallback }];\nconst order = parsed.order && typeof parsed.order === 'object' ? parsed.order : null;\nconst context = parsed.context && typeof parsed.context === 'object' && !Array.isArray(parsed.context) ? parsed.context : fallback.context;\nreturn [{ json: { ...event, reply: parsed.reply.slice(0, 1800), context, order } }];"
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1006",
       "name": "Parse AI Result",
