@@ -944,6 +944,17 @@ app.post("/internal/tenant/orders", async (req, res) => {
   try {
     await client.query("BEGIN");
     const { rows: pageRows } = await client.query("SELECT id FROM chefox.facebook_pages WHERE id=$1 AND user_id=$2 AND status IN ('connected','automation_active') AND webhook_subscribed=true FOR UPDATE", [pageRecordId,userId]);
+    if (!pageRows[0]) { await client.query("ROLLBACK"); return fail(res, 404, "Connected Facebook Page not found"); }
+    // A duplicate delivery may have passed the first idempotency lookup while
+    // another transaction was still creating the order. The Page row lock
+    // serializes same-Page order creation; recheck after acquiring it so the
+    // retry returns the existing order instead of falling through to a
+    // conflict with an empty INSERT ... RETURNING result.
+    const { rows: concurrentExistingOrders } = await client.query("SELECT id,order_number,status,channel,total,created_at FROM chefox.orders WHERE user_id=$1 AND source_message_id=$2 LIMIT 1", [userId,sourceMessageId]);
+    if (concurrentExistingOrders[0]) {
+      await client.query("COMMIT");
+      return res.status(200).json({ order: concurrentExistingOrders[0], duplicate: true });
+    }
     const { rows: activeSubscriptions } = await client.query("SELECT p.slug FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1", [userId]);
     if (!activeSubscriptions[0]) { await client.query("ROLLBACK"); return fail(res, 403, "Customer subscription is not active"); }
     if (activeSubscriptions[0].slug === "starter") { await client.query("ROLLBACK"); return fail(res, 403, "Messenger order automation requires the Business or Premium package"); }
