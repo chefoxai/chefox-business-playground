@@ -73,6 +73,14 @@ if production:
             errors.append(f"{key} is required for production launch.")
     if values.get("FACEBOOK_REDIRECT_URI") != "https://api.chefoxai.com/api/public/facebook/callback":
         errors.append("FACEBOOK_REDIRECT_URI must exactly match the Meta app's registered callback.")
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", values.get("FACEBOOK_TOKEN_ENCRYPTION_KEY", "")):
+        errors.append("FACEBOOK_TOKEN_ENCRYPTION_KEY must be exactly 64 hexadecimal characters.")
+    if values.get("FRONTEND_URL", "").rstrip("/") != "https://chefoxai.com":
+        errors.append("FRONTEND_URL must be https://chefoxai.com.")
+    if not values.get("N8N_TENANT_WEBHOOK_URL", "").startswith("http://n8n:5678/webhook/"):
+        errors.append("N8N_TENANT_WEBHOOK_URL must target the private n8n service on the Docker network.")
+    if not all(origin in values.get("CORS_ORIGINS", "").split(",") for origin in ("https://chefoxai.com", "https://www.chefoxai.com")):
+        errors.append("CORS_ORIGINS must include the exact production frontend origins.")
     if not re.search(r"@chefoxai\.com[>\s]*$", values.get("EMAIL_FROM", "")):
         errors.append("EMAIL_FROM must use a verified @chefoxai.com sender.")
     if not (usable("PAYMENT_BKASH_NUMBER") or usable("PAYMENT_NAGAD_NUMBER")):
@@ -90,6 +98,9 @@ if errors:
     sys.exit(1)
 print("Private .env checks passed; no secret values were displayed.")
 PY
+if [[ "$(stat -c '%a' .env 2>/dev/null || echo unknown)" != "600" ]]; then
+  echo "WARN: consider running chmod 600 .env so local secrets are readable only by your WSL user."
+fi
 
 echo "Checking Docker daemon..."
 docker info >/dev/null
