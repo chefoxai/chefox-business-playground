@@ -237,6 +237,14 @@ async function verifyCustomerWorkflows() {
     body: { deliveryFee: 45, freeDeliveryThreshold: 200 },
   });
   if (savedDeliverySettings.response.status !== 200) throw new Error('Merchant delivery settings could not be saved');
+  const tenantCatalog = await apiRequest('/internal/tenant/products', {
+    method: 'POST',
+    internalKey: process.env.N8N_TENANT_WEBHOOK_SECRET,
+    body: { userId: signup.data.user.id },
+  });
+  if (tenantCatalog.response.status !== 200 || Number(tenantCatalog.data.storeSettings?.delivery_fee_bdt) !== 45 || Number(tenantCatalog.data.storeSettings?.free_delivery_threshold_bdt) !== 200) {
+    throw new Error('Private Messenger catalog did not receive the saved merchant delivery policy');
+  }
   const order = await apiRequest('/api/orders', {
     method: 'POST',
     cookie,
