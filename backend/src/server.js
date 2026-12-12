@@ -827,7 +827,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
     if (!activeSubscriptions[0]) { await client.query("ROLLBACK"); return fail(res, 403, "Customer subscription is not active"); }
     if (!pageRows[0]) { await client.query("ROLLBACK"); return fail(res, 404, "Connected Facebook Page not found"); }
     const productIds = [...quantities.keys()];
-    const { rows: catalog } = await client.query("SELECT id,name,sku,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE", [userId,productIds]);
+    const { rows: catalog } = await client.query("SELECT id,name,sku,price,cost_price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE", [userId,productIds]);
     if (catalog.length !== productIds.length) { await client.query("ROLLBACK"); return fail(res, 400, "One or more products are unavailable"); }
     const productMap = new Map(catalog.map((product) => [product.id,product]));
     const lines = [];
@@ -838,14 +838,14 @@ app.post("/internal/tenant/orders", async (req, res) => {
       const unitPrice = Number(product.price);
       const lineTotal = Number((unitPrice * quantity).toFixed(2));
       subtotal = Number((subtotal + lineTotal).toFixed(2));
-      lines.push({ product,quantity,unitPrice,lineTotal });
+      lines.push({ product,quantity,unitPrice,unitCost:Number(product.cost_price || 0),lineTotal });
     }
     const total = Number((subtotal + deliveryFee).toFixed(2));
     const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
     const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation') RETURNING id,order_number,status,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total]);
     const order = orderRows[0];
     for (const line of lines) {
-      await client.query("INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7)", [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.quantity,line.lineTotal]);
+      await client.query("INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,unit_cost,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.unitCost,line.quantity,line.lineTotal]);
       await client.query("UPDATE chefox.products SET stock=stock-$1,updated_at=now() WHERE id=$2 AND user_id=$3", [line.quantity,line.product.id,userId]);
     }
     await client.query("DELETE FROM chefox.messenger_conversations WHERE user_id=$1 AND page_record_id=$2 AND sender_id=$3", [userId,pageRecordId,senderId]);
