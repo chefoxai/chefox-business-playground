@@ -22,7 +22,7 @@ The frontend is hosted on GitHub Pages. The Chefox API and PostgreSQL database r
 6. Use `docker compose config --quiet` and `docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet` before applying changes.
 7. Before upgrades, run `bash scripts/backup-local-stack.sh`. It creates a PostgreSQL dump and an archive of the existing `n8n_data` volume under `./backups/`; those files are gitignored. Store backups and the Facebook encryption key in separate encrypted locations.
 
-The Compose definition marks `n8n_data` as an external volume on purpose. If that volume is missing, stop rather than allowing Compose to create a new empty n8n volume.
+The Compose definition marks `n8n_data` as an external volume on purpose. If that volume is missing, stop rather than allowing Compose to create a new empty n8n volume. If API startup stops on migration 013 because an older draft left a plaintext Facebook token table, follow the guarded recovery instructions in [backend/ADMIN-BOOTSTRAP.md](backend/ADMIN-BOOTSTRAP.md); do not bypass the migration or print token values.
 
 ## Start or update the local services
 
