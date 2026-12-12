@@ -27,11 +27,25 @@ services:
       NODE_ENV: production
       PORT: 3001
       DATABASE_URL: postgres://${POSTGRES_USER:-chefox}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chefox_ai}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     depends_on:
       postgres:
         condition: service_healthy
     ports:
       - "127.0.0.1:3001:3001"
+
+  # Optional public HTTPS ingress for the API only. This profile is never started
+  # by the normal "docker compose up -d" command.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: chefox-cloudflared
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      api:
+        condition: service_started
 
   n8n:
     image: n8nio/n8n:latest
