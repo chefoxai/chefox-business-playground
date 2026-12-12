@@ -34,7 +34,7 @@ export function TermsPage() {
       { h: "Your account", p: "You are responsible for keeping your login details safe and for the activity on your account." },
       { h: "Packages and payment", p: "Prices are in BDT. A package activates after Chefox AI verifies your bKash or Nagad payment. Package features and limits are shown on the Pricing page." },
       { h: "Facebook Pages", p: "You may connect only Pages you are authorised to manage, and you must follow Meta’s policies when using automation." },
-      { h: "Acceptable use", p: "Do not use Chefox AI for spam, misleading offers or anything illegal. We may suspend accounts that do." },
+      { h: "Acceptable use and AI output", p: "Do not use Chefox AI for spam, misleading offers or anything illegal. AI-generated replies can be incomplete or inaccurate; you remain responsible for your product information, prices, stock, delivery promises, customer communications and compliance with Meta policies. Review your automation and pause it if it behaves unexpectedly. We may suspend accounts that misuse the service." },
       { h: "Changes", p: "We may update these terms and our prices; we will show changes on this site before they apply to your next billing period." },
     ]} />
   );
