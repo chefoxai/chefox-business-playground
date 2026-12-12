@@ -4,6 +4,11 @@ import { randomUUID, createHmac } from 'node:crypto';
 import pg from 'pg';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const apiBasePort = Number(process.env.TEST_API_BASE_PORT || 3001);
+if (!Number.isInteger(apiBasePort) || apiBasePort < 1024 || apiBasePort > 65534) {
+  throw new Error('TEST_API_BASE_PORT must be an integer between 1024 and 65534');
+}
+const apiSecondPort = apiBasePort + 1;
 const backendDir = new URL('..', import.meta.url);
 const children = new Set();
 let fakeN8nRequests = 0;
@@ -61,19 +66,19 @@ async function waitForHealth(child, port, label) {
 }
 
 async function verifyMetaWebhook() {
-  const challengeResponse = await fetch("http://127.0.0.1:3001/api/public/facebook/webhook?hub.mode=subscribe&hub.verify_token=ci-test-verify-token&hub.challenge=challenge-123");
+  const challengeResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook?hub.mode=subscribe&hub.verify_token=ci-test-verify-token&hub.challenge=challenge-123`);
   if (challengeResponse.status !== 200 || await challengeResponse.text() !== "challenge-123") {
     throw new Error("Meta webhook challenge verification failed");
   }
   const payload = JSON.stringify({ object: "page", entry: [] });
   const signature = "sha256=" + createHmac("sha256", "ci-test-meta-app-secret").update(payload).digest("hex");
-  const validResponse = await fetch("http://127.0.0.1:3001/api/public/facebook/webhook", {
+  const validResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-hub-signature-256": signature },
     body: payload,
   });
   if (validResponse.status !== 200) throw new Error("Valid Meta webhook signature was rejected");
-  const invalidResponse = await fetch("http://127.0.0.1:3001/api/public/facebook/webhook", {
+  const invalidResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-hub-signature-256": "sha256=" + "0".repeat(64) },
     body: payload,
@@ -123,7 +128,7 @@ async function verifySchema(label) {
   for (const name of ['products','orders','order_items','facebook_page_secrets','messenger_conversations','facebook_message_events','ai_usage_events','support_requests']) if (!tableNames.has(name)) throw new Error(`${label}: missing ${name} table`);
 }
 
-async function apiRequest(path, { method = 'GET', cookie, body, internalKey, port = 3001 } = {}) {
+async function apiRequest(path, { method = 'GET', cookie, body, internalKey, port = apiBasePort } = {}) {
   const response = await fetch(`http://127.0.0.1:${port}${path}`, {
     method,
     headers: {
@@ -204,7 +209,7 @@ async function verifyCustomerWorkflows() {
     throw new Error('Customer checkout did not receive the configured merchant payment destinations');
   }
   const unavailableMethod = await apiRequest('/api/subscriptions', {
-    method: 'POST', cookie, port: 3002,
+    method: 'POST', cookie, port: apiSecondPort,
     body: { planId: (await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1")).rows[0].id, billingCycle: 'monthly', paymentMethod: 'nagad', senderNumber: '01712345678', transactionId: 'CI-NAGAD-OFF-' + unique },
   });
   if (unavailableMethod.response.status !== 503) throw new Error('Subscription API accepted a payment method without a configured merchant destination');
@@ -434,7 +439,7 @@ async function verifyCustomerWorkflows() {
     entry: [{ id: '123456789012345', messaging: [{ sender: { id: '1234567890' }, message: { mid: 'ci-quota-'+unique, text: 'Is this available?' }, timestamp: Date.now() }] }],
   });
   const quotaSignature = 'sha256=' + createHmac('sha256','ci-test-meta-app-secret').update(quotaPayload).digest('hex');
-  const quotaResponse = await fetch('http://127.0.0.1:3001/api/public/facebook/webhook', {
+  const quotaResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': quotaSignature },
     body: quotaPayload,
@@ -462,7 +467,7 @@ async function verifyCustomerWorkflows() {
       entry: [{ id: '123456789012345', messaging: [{ sender: { id: '1234567890' }, message: { mid: messageId, text: 'Do you have this item?' }, timestamp: Date.now() }] }],
     });
     const signature = 'sha256=' + createHmac('sha256','ci-test-meta-app-secret').update(payload).digest('hex');
-    return fetch('http://127.0.0.1:3001/api/public/facebook/webhook', {
+    return fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature },
       body: payload,
@@ -734,21 +739,21 @@ await new Promise((resolve) => fakeResend.listen(9998, '127.0.0.1', resolve));
 
 try {
   // Start two API instances together to exercise the PostgreSQL advisory lock.
-  const first = startApi(3001);
-  const second = startApi(3002);
+  const first = startApi(apiBasePort);
+  const second = startApi(apiSecondPort);
   await Promise.all([
-    waitForHealth(first, 3001, 'first'),
-    waitForHealth(second, 3002, 'second'),
+    waitForHealth(first, apiBasePort, 'first'),
+    waitForHealth(second, apiSecondPort, 'second'),
   ]);
   await verifySchema('concurrent startup');
   await Promise.all([stopApi(first), stopApi(second)]);
 
   // Restart after the first migration has been recorded; it must not reapply it.
-  const restarted = startApi(3001);
-  await waitForHealth(restarted, 3001, 'restarted');
+  const restarted = startApi(apiBasePort);
+  await waitForHealth(restarted, apiBasePort, 'restarted');
   await verifySchema('restart');
-  const unconfiguredPaymentApi = startApi(3002, { PAYMENT_NAGAD_NUMBER: '' });
-  await waitForHealth(unconfiguredPaymentApi, 3002, 'unconfigured-payment');
+  const unconfiguredPaymentApi = startApi(apiSecondPort, { PAYMENT_NAGAD_NUMBER: '' });
+  await waitForHealth(unconfiguredPaymentApi, apiSecondPort, 'unconfigured-payment');
   await verifyCustomerWorkflows();
   await verifyMetaWebhook();
   await stopApi(unconfiguredPaymentApi);
