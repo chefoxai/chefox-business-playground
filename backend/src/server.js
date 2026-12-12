@@ -697,7 +697,7 @@ app.post("/internal/tenant/products", async (req, res) => {
   const userId = String(req.body?.userId || "");
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return fail(res, 400, "Invalid customer");
   try {
-    const { rows } = await pool.query("SELECT name,sku,category,description,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND EXISTS (SELECT 1 FROM chefox.subscriptions s WHERE s.user_id=$1 AND s.status='active') ORDER BY name LIMIT 200", [userId]);
+    const { rows } = await pool.query("SELECT id,name,sku,category,description,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND EXISTS (SELECT 1 FROM chefox.subscriptions s WHERE s.user_id=$1 AND s.status='active') ORDER BY name LIMIT 200", [userId]);
     res.json({ products: rows });
   } catch (error) {
     console.error("Internal product lookup failed:", error.message);
