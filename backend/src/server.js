@@ -329,6 +329,40 @@ app.get("/api/inbox/events", auth, async (req, res) => {
   }
 });
 
+app.post("/api/inbox/events/:messageId/retry", auth, authRateLimit(() => "inbox-retry", 20), async (req, res) => {
+  if (!n8nTenantWebhookUrl || !n8nTenantWebhookSecret) return fail(res, 503, "Messenger automation is not configured");
+  try {
+    const { rows } = await pool.query(
+      "SELECT e.message_id,e.sender_id,e.message_text,e.status,p.id AS page_record_id,p.page_id,p.page_name,p.webhook_subscribed FROM chefox.facebook_message_events e JOIN chefox.facebook_pages p ON p.id=e.page_record_id WHERE e.message_id=$1 AND p.user_id=$2",
+      [req.params.messageId,req.user.sub],
+    );
+    const event = rows[0];
+    if (!event) return fail(res, 404, "Messenger event not found");
+    if (!["failed","pending","received"].includes(event.status)) return fail(res, 409, "Only failed or pending Messenger events can be retried");
+    if (!event.webhook_subscribed) return fail(res, 409, "The Facebook Page webhook is not subscribed");
+    const { rows: plans } = await pool.query(
+      "SELECT p.monthly_ai_messages FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
+      [req.user.sub],
+    );
+    if (!plans[0]) return fail(res, 403, "An active subscription is required");
+    const { rows: usage } = await pool.query("SELECT count(*)::int AS used FROM chefox.ai_usage_events WHERE user_id=$1 AND counted_at>=date_trunc('month',now())", [req.user.sub]);
+    if (usage[0].used >= plans[0].monthly_ai_messages) return fail(res, 429, "Your monthly AI message limit has been reached");
+    const response = await fetch(n8nTenantWebhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: req.user.sub, pageRecordId: event.page_record_id, pageId: event.page_id, pageName: event.page_name, senderId: event.sender_id, messageId: event.message_id, text: event.message_text, timestamp: null }),
+      signal: AbortSignal.timeout(8000),
+    });
+    await pool.query("UPDATE chefox.facebook_message_events SET status=$1,processed_at=now() WHERE message_id=$2", [response.ok ? "forwarded" : "failed",event.message_id]);
+    if (!response.ok) return fail(res, 502, "The n8n workflow did not accept this message");
+    await pool.query("INSERT INTO chefox.ai_usage_events(message_id,user_id) VALUES($1,$2) ON CONFLICT(message_id) DO NOTHING", [event.message_id,req.user.sub]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Messenger event retry failed:", error.message);
+    fail(res, 502, "Could not retry the Messenger event");
+  }
+});
+
 app.post("/api/facebook/connect", auth, authRateLimit(() => "facebook-connect", 10), async (req, res) => {
   if (!facebookAppId || !facebookAppSecret || !facebookRedirectUri) return fail(res, 503, "Facebook connection is not configured yet");
   try { facebookTokenKey(); } catch { return fail(res, 503, "Facebook token encryption is not configured yet"); }
