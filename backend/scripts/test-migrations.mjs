@@ -508,6 +508,7 @@ async function verifyCustomerWorkflows() {
     pageRecordId,
     senderId: '1234567890',
     sourceMessageId: 'ci-messenger-order-'+unique,
+    confirmationMessage: 'Yes, please confirm this order.',
     customerName: 'Messenger Buyer',
     customerPhone: '01712345678',
     deliveryAddress: '2 Messenger Road, Dhaka',
@@ -515,6 +516,16 @@ async function verifyCustomerWorkflows() {
     deliveryFee: 99999,
     items: [{ productId: product.data.product.id, quantity: 1 }],
   };
+  const stockBeforeUnconfirmed = await pool.query("SELECT stock FROM chefox.products WHERE id=$1", [product.data.product.id]);
+  const unconfirmedAttempt = await apiRequest('/internal/tenant/orders', {
+    method: 'POST',
+    internalKey,
+    body: { ...messengerOrderPayload, sourceMessageId: 'ci-unconfirmed-'+unique, confirmationMessage: 'What is the delivery fee?' },
+  });
+  const stockAfterUnconfirmed = await pool.query("SELECT stock FROM chefox.products WHERE id=$1", [product.data.product.id]);
+  if (unconfirmedAttempt.response.status !== 409 || stockAfterUnconfirmed.rows[0].stock !== stockBeforeUnconfirmed.rows[0].stock) {
+    throw new Error('Messenger order was created or inventory changed without explicit customer confirmation');
+  }
   // Simulate Meta/n8n retry overlap: both requests arrive before either
   // transaction has finished creating the order.
   const concurrentAttempts = await Promise.all([
