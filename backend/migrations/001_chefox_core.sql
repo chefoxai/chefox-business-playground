@@ -28,10 +28,7 @@ VALUES
 ('starter','Starter','Everything you need to start automating.',499,4790,ARRAY['1 Facebook Page','AI Messenger automation','Basic product management','Basic order management','Limited monthly AI usage']),
 ('growth','Business','Full automation for growing businesses.',999,9590,ARRAY['Up to 3 Facebook Pages','Advanced AI Messenger automation','AI order automation','Product & inventory management','Facebook post automation','Customer management','Business analytics']),
 ('scale','Premium','Maximum power for serious sellers.',1999,19190,ARRAY['Up to 10 Facebook Pages','All Business plan features','Advanced automation','Advanced analytics','Courier integration','Priority support','Higher AI usage limits'])
-ON CONFLICT (slug) DO UPDATE SET
- name=EXCLUDED.name, description=EXCLUDED.description,
- monthly_price_bdt=EXCLUDED.monthly_price_bdt, yearly_price_bdt=EXCLUDED.yearly_price_bdt,
- DO NOTHING;
+ON CONFLICT (slug) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS chefox.subscriptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
