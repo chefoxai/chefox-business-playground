@@ -505,7 +505,7 @@ async function verifyCustomerWorkflows() {
     [signup.data.user.id],
   );
   if (periods.rows[0].status !== 'expired' || periods.rows[1].status !== 'active' || !periods.rows[1].current_period_end || periods.rows[1].approved_by !== adminSignup.data.user.id) {
-    throw new Error('Subscription renewal did not expire the old package and activate the new billing period');
+    throw new Error('Subscription renewal did not expire the old package and activate the new billing period: ' + JSON.stringify(periods.rows));
   }
 
   const extraPage = await pool.query(
