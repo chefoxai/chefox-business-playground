@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import pg from "pg";
 import {
-  randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual,
+  randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash,
   createHmac, createCipheriv, createDecipheriv,
 } from "node:crypto";
 import { promisify } from "node:util";
@@ -24,6 +24,10 @@ const facebookRedirectUri = process.env.FACEBOOK_REDIRECT_URI || "";
 const facebookVerifyToken = process.env.FACEBOOK_VERIFY_TOKEN || "";
 const n8nTenantWebhookUrl = process.env.N8N_TENANT_WEBHOOK_URL || "";
 const n8nTenantWebhookSecret = process.env.N8N_TENANT_WEBHOOK_SECRET || "";
+const resendApiKey = process.env.RESEND_API_KEY || "";
+const emailFrom = process.env.EMAIL_FROM || "";
+const resendApiBaseUrl = (process.env.RESEND_API_BASE_URL || "https://api.resend.com").replace(/\\/$/, "");
+const frontendUrl = (process.env.FRONTEND_URL || "https://chefoxai.com").replace(/\\/$/, "");
 
 app.disable("x-powered-by");
 // Nginx is the single trusted reverse proxy in front of this API.
@@ -113,6 +117,18 @@ async function subscribeFacebookPage(pageId, pageToken) {
   return response.ok && data.success === true;
 }
 function fail(res, status, message) { return res.status(status).json({ error: message }); }
+function hashOpaqueToken(token) { return createHash("sha256").update(String(token)).digest("hex"); }
+async function sendTransactionalEmail(to, subject, html) {
+  if (!resendApiKey || !emailFrom) throw new Error("Transactional email is not configured");
+  const response = await fetch(resendApiBaseUrl + "/emails", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + resendApiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: emailFrom, to: [to], subject, html }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("Transactional email provider rejected the message");
+  return response.json().catch(() => ({}));
+}
 function readCookie(req, name) {
   const raw = req.headers.cookie || "";
   for (const part of raw.split(";")) {
@@ -147,7 +163,7 @@ function signToken(user) {
   if (!jwtSecret || jwtSecret.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters");
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
-  const payload = Buffer.from(JSON.stringify({ sub: user.id, email: user.email, role: user.role, iat: now, exp: now + 60 * 60 * 24 * 7 })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ sub: user.id, email: user.email, role: user.role, sv: Number(user.session_version || 0), iat: now, exp: now + 60 * 60 * 24 * 7 })).toString("base64url");
   const input = header + "." + payload;
   return input + "." + createHmac("sha256", jwtSecret).update(input).digest("base64url");
 }
@@ -167,11 +183,12 @@ function verifyToken(token) {
     const now = Math.floor(Date.now() / 1000);
     if (typeof payload.sub !== "string" || !payload.sub ||
         !Number.isInteger(payload.exp) || payload.exp <= now ||
-        !Number.isInteger(payload.iat) || payload.iat > now + 60) return null;
+        !Number.isInteger(payload.iat) || payload.iat > now + 60 ||
+        (payload.sv !== undefined && (!Number.isInteger(payload.sv) || payload.sv < 0))) return null;
     return payload;
   } catch { return null; }
 }
-function auth(req, res, next) {
+async function auth(req, res, next) {
   const token = readCookie(req, sessionCookieName);
   const payload = verifyToken(token);
   if (!payload) return fail(res, 401, "Please log in to continue");
@@ -181,8 +198,18 @@ function auth(req, res, next) {
       (!req.headers.origin || !allowedOrigins.includes(req.headers.origin))) {
     return fail(res, 403, "Request origin could not be verified");
   }
-  req.user = payload;
-  next();
+  try {
+    const { rows } = await pool.query("SELECT session_version FROM chefox.users WHERE id=$1", [payload.sub]);
+    if (!rows[0] || Number(rows[0].session_version || 0) !== Number(payload.sv || 0)) {
+      clearSessionCookie(res);
+      return fail(res, 401, "Your session has expired. Please log in again.");
+    }
+    req.user = payload;
+    next();
+  } catch (error) {
+    console.error("Session validation failed:", error.message);
+    fail(res, 503, "Could not verify your session");
+  }
 }
 async function admin(req, res, next) {
   try {
@@ -284,7 +311,7 @@ app.post("/api/auth/signup",
     // Public signup must never grant administrator privileges based on an email address.
     const role = "user";
     const { rows } = await pool.query(
-      "INSERT INTO chefox.users(full_name,username,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,full_name,username,email,role,created_at",
+      "INSERT INTO chefox.users(full_name,username,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,full_name,username,email,role,session_version,created_at",
       [fullName, username, email, hash, role],
     );
     const user = rows[0];
@@ -305,7 +332,7 @@ app.post("/api/auth/login",
   if (!identifier || !password) return fail(res, 400, "Enter your username/email and password");
   try {
     const { rows } = await pool.query(
-      "SELECT id,full_name,username,email,role,password_hash,created_at FROM chefox.users WHERE email=$1 OR username=$1 LIMIT 1",
+      "SELECT id,full_name,username,email,role,password_hash,session_version,created_at FROM chefox.users WHERE email=$1 OR username=$1 LIMIT 1",
       [identifier],
     );
     const user = rows[0];
@@ -316,10 +343,82 @@ app.post("/api/auth/login",
   } catch (error) { console.error(error); fail(res, 500, "Could not log in"); }
 });
 
-app.post("/api/auth/logout", (_req, res) => {
-  clearSessionCookie(res);
-  res.json({ success: true });
+app.post("/api/auth/logout", auth, async (req, res) => {
+  try {
+    await pool.query("UPDATE chefox.users SET session_version=session_version+1 WHERE id=$1", [req.user.sub]);
+    clearSessionCookie(res);
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Logout session revocation failed:", error.message);
+    fail(res, 500, "Could not securely end your session");
+  }
 });
+app.post("/api/auth/forgot-password",
+  authRateLimit(() => "forgot-password-ip", 20),
+  authRateLimit((req) => "forgot-password:" + String(req.body?.email || "").trim().toLowerCase(), 5),
+  async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
+    if (!resendApiKey || !emailFrom) return fail(res, 503, "Password recovery email is not configured yet");
+    try {
+      const { rows } = await pool.query("SELECT id,full_name,email FROM chefox.users WHERE email=$1 LIMIT 1", [email]);
+      if (rows[0]) {
+        const token = randomBytes(32).toString("base64url");
+        await pool.query("DELETE FROM chefox.password_reset_tokens WHERE user_id=$1 AND consumed_at IS NULL", [rows[0].id]);
+        await pool.query(
+          "INSERT INTO chefox.password_reset_tokens(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '30 minutes')",
+          [hashOpaqueToken(token),rows[0].id],
+        );
+        const resetUrl = new URL("/reset-password", frontendUrl);
+        resetUrl.searchParams.set("token", token);
+        await sendTransactionalEmail(
+          rows[0].email,
+          "Reset your Chefox AI password",
+          "<p>Hello " + String(rows[0].full_name).replace(/[&<>"]/g, "") + ",</p><p>Use the secure link below to choose a new password. This link expires in 30 minutes and can only be used once.</p><p><a href=\"" + resetUrl.toString() + "\">Reset password</a></p><p>If you did not request this, you can ignore this email.</p>",
+        );
+      }
+      res.json({ success: true, message: "If an account exists for that email, a password reset link has been sent." });
+    } catch (error) {
+      console.error("Password reset email request failed:", error.message);
+      fail(res, 502, "Could not send the password recovery email");
+    }
+  },
+);
+
+app.post("/api/auth/reset-password", authRateLimit(() => "reset-password-ip", 20), async (req, res) => {
+  const token = String(req.body?.token || "");
+  const password = String(req.body?.password || "");
+  if (token.length < 32 || token.length > 200) return fail(res, 400, "This password reset link is invalid or expired");
+  if (password.length < 8 || password.length > 200) return fail(res, 400, "Password must be 8–200 characters");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      "SELECT user_id FROM chefox.password_reset_tokens WHERE token_hash=$1 AND consumed_at IS NULL AND expires_at>now() FOR UPDATE",
+      [hashOpaqueToken(token)],
+    );
+    if (!rows[0]) {
+      await client.query("ROLLBACK");
+      return fail(res, 400, "This password reset link is invalid or expired");
+    }
+    const newHash = await passwordHash(password);
+    await client.query(
+      "UPDATE chefox.users SET password_hash=$1,session_version=session_version+1 WHERE id=$2",
+      [newHash,rows[0].user_id],
+    );
+    await client.query("UPDATE chefox.password_reset_tokens SET consumed_at=now() WHERE token_hash=$1", [hashOpaqueToken(token)]);
+    await client.query("DELETE FROM chefox.password_reset_tokens WHERE user_id=$1 AND token_hash<>$2", [rows[0].user_id,hashOpaqueToken(token)]);
+    await client.query("COMMIT");
+    res.json({ success: true, message: "Your password has been reset. Please log in with your new password." });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Password reset failed:", error.message);
+    fail(res, 500, "Could not reset your password");
+  } finally {
+    client.release();
+  }
+});
+
 
 app.get("/api/auth/me", auth, async (req, res) => {
   try {
