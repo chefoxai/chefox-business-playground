@@ -389,6 +389,8 @@ async function verifyCustomerWorkflows() {
     customerName: 'Messenger Buyer',
     customerPhone: '01712345678',
     deliveryAddress: '2 Messenger Road, Dhaka',
+    // Untrusted AI output must not invent a delivery fee before seller settings exist.
+    deliveryFee: 999,
     items: [{ productId: product.data.product.id, quantity: 1 }],
   };
   // Simulate Meta/n8n retry overlap: both requests arrive before either
@@ -401,6 +403,9 @@ async function verifyCustomerWorkflows() {
   const duplicateInternalOrder = concurrentAttempts.find((attempt) => attempt.response.status === 200 && attempt.data.duplicate === true);
   if (!internalOrder || internalOrder.data.order.channel !== 'messenger') {
     throw new Error('Concurrent Messenger order creation failed: ' + JSON.stringify(concurrentAttempts.map((attempt) => ({ status: attempt.response.status, data: attempt.data }))));
+  }
+  if (Number(internalOrder.data.order.total) !== 100) {
+    throw new Error('AI-generated delivery fee was incorrectly added to a Messenger order');
   }
   if (!duplicateInternalOrder || duplicateInternalOrder.data.order.id !== internalOrder.data.order.id) {
     throw new Error('Concurrent duplicate Messenger delivery did not return the existing order: ' + JSON.stringify(concurrentAttempts.map((attempt) => ({ status: attempt.response.status, data: attempt.data }))));
