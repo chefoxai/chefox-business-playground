@@ -26,8 +26,8 @@ const n8nTenantWebhookUrl = process.env.N8N_TENANT_WEBHOOK_URL || "";
 const n8nTenantWebhookSecret = process.env.N8N_TENANT_WEBHOOK_SECRET || "";
 const resendApiKey = process.env.RESEND_API_KEY || "";
 const emailFrom = process.env.EMAIL_FROM || "";
-const resendApiBaseUrl = (process.env.RESEND_API_BASE_URL || "https://api.resend.com").replace(/\\/$/, "");
-const frontendUrl = (process.env.FRONTEND_URL || "https://chefoxai.com").replace(/\\/$/, "");
+const resendApiBaseUrl = (process.env.RESEND_API_BASE_URL || "https://api.resend.com").replace(/\/$/, "");
+const frontendUrl = (process.env.FRONTEND_URL || "https://chefoxai.com").replace(/\/$/, "");
 
 app.disable("x-powered-by");
 // Nginx is the single trusted reverse proxy in front of this API.
@@ -358,7 +358,7 @@ app.post("/api/auth/forgot-password",
   authRateLimit((req) => "forgot-password:" + String(req.body?.email || "").trim().toLowerCase(), 5),
   async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
     if (!resendApiKey || !emailFrom) return fail(res, 503, "Password recovery email is not configured yet");
     try {
       const { rows } = await pool.query("SELECT id,full_name,email FROM chefox.users WHERE email=$1 LIMIT 1", [email]);
