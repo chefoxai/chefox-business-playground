@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODE="${1:-local}"
+if [[ "$MODE" != "local" && "$MODE" != "--production" ]]; then
+  echo "Usage: bash scripts/preflight-local-stack.sh [--production]" >&2
+  exit 2
+fi
+PRODUCTION=false
+[[ "$MODE" == "--production" ]] && PRODUCTION=true
+
+if [[ ! -f .env ]]; then
+  echo "ERROR: .env is missing. Copy .env.example to .env and configure it privately." >&2
+  exit 1
+fi
+
+# Parse dotenv values without sourcing or executing the file.
+python3 - "$PRODUCTION" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+production = sys.argv[1] == "true"
+values = {}
+for raw in Path(".env").read_text(encoding="utf-8").splitlines():
+    line = raw.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        continue
+    key, value = line.split("=", 1)
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        value = value[1:-1]
+    values[key.strip()] = value
+
+errors = []
+warnings = []
+
+def usable(key):
+    value = values.get(key, "").strip()
+    if not value:
+        return False
+    if re.search(r"(CHANGE_THIS|YOUR_|GENERATE_|re_your_|example\.invalid)", value, re.I):
+        return False
+    return True
+
+for key, minimum in (
+    ("POSTGRES_PASSWORD", 24),
+    ("N8N_ENCRYPTION_KEY", 32),
+    ("JWT_SECRET", 32),
+    ("N8N_TENANT_WEBHOOK_SECRET", 32),
+):
+    if not usable(key) or len(values.get(key, "")) < minimum:
+        errors.append(f"{key} must be configured with at least {minimum} characters.")
+
+if values.get("COOKIE_SECURE", "").lower() != "true":
+    errors.append("COOKIE_SECURE must be true for the public HTTPS website.")
+
+if values.get("FRONTEND_URL", "").rstrip("/") != "https://chefoxai.com":
+    warnings.append("FRONTEND_URL should be https://chefoxai.com for production email and OAuth redirects.")
+
+if not re.fullmatch(r"[a-fA-F0-9]{64}", values.get("FACEBOOK_TOKEN_ENCRYPTION_KEY", "")):
+    warnings.append("Facebook Page connection is not ready: FACEBOOK_TOKEN_ENCRYPTION_KEY must be 64 hex characters.")
+
+if not values.get("CORS_ORIGINS") or not all(
+    origin in values.get("CORS_ORIGINS", "").split(",")
+    for origin in ("https://chefoxai.com", "https://www.chefoxai.com")
+):
+    warnings.append("CORS_ORIGINS should allow only the live frontend origins: chefoxai.com and www.chefoxai.com.")
+
+if production:
+    for key in ("FACEBOOK_APP_ID", "FACEBOOK_APP_SECRET", "FACEBOOK_VERIFY_TOKEN", "RESEND_API_KEY", "EMAIL_FROM", "CLOUDFLARE_TUNNEL_TOKEN"):
+        if not usable(key):
+            errors.append(f"{key} is required for production launch.")
+    if values.get("FACEBOOK_REDIRECT_URI") != "https://api.chefoxai.com/api/public/facebook/callback":
+        errors.append("FACEBOOK_REDIRECT_URI must exactly match the Meta app's registered callback.")
+    if not re.search(r"@chefoxai\.com[>\s]*$", values.get("EMAIL_FROM", "")):
+        errors.append("EMAIL_FROM must use a verified @chefoxai.com sender.")
+    if not (usable("PAYMENT_BKASH_NUMBER") or usable("PAYMENT_NAGAD_NUMBER")):
+        errors.append("Configure at least one real merchant payment destination before accepting subscriptions.")
+else:
+    for key in ("FACEBOOK_APP_ID", "FACEBOOK_APP_SECRET", "RESEND_API_KEY", "CLOUDFLARE_TUNNEL_TOKEN"):
+        if not usable(key):
+            warnings.append(f"{key} is not configured yet; its production feature will remain unavailable.")
+
+for warning in warnings:
+    print("WARN: " + warning)
+for error in errors:
+    print("ERROR: " + error)
+if errors:
+    sys.exit(1)
+print("Private .env checks passed; no secret values were displayed.")
+PY
+
+echo "Checking Docker daemon..."
+docker info >/dev/null
+
+echo "Checking the existing n8n_data volume..."
+docker volume inspect n8n_data >/dev/null
+
+echo "Validating base Docker Compose configuration..."
+docker compose -f docker-compose.yml config --quiet
+
+if grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.{8,}$' .env; then
+  echo "Validating Cloudflare Tunnel overlay..."
+  docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
+elif [[ "$PRODUCTION" == true ]]; then
+  echo "ERROR: Cloudflare Tunnel token is required for production." >&2
+  exit 1
+else
+  echo "WARN: Cloudflare Tunnel overlay not checked because no tunnel token is configured."
+fi
+
+echo "Preflight completed. No containers, volumes, migrations, or credentials were changed."
