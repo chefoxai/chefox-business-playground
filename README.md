@@ -37,7 +37,7 @@ The GitHub Actions workflow also starts a disposable PostgreSQL service and test
 
 ## Local Docker deployment
 
-See [LOCAL-DOCKER-SETUP.md](LOCAL-DOCKER-SETUP.md) for the existing WSL/Docker architecture, external SQLite volume safety, backup script, named Cloudflare Tunnel and Meta/n8n setup.
+See [LOCAL-DOCKER-SETUP.md](LOCAL-DOCKER-SETUP.md) for the existing WSL/Docker architecture, external SQLite volume safety, backup script and named Cloudflare Tunnel. See [META-APP-SETUP.md](META-APP-SETUP.md) for the separate Meta app, permissions, review and end-to-end test checklist.
 
 Before any upgrade, create a backup:
 
