@@ -232,7 +232,7 @@ async function verifyCustomerWorkflows() {
   if (unauthorizedInternal.response.status !== 401) throw new Error('Internal API accepted an invalid secret');
 
   const orders = await apiRequest('/api/orders', { cookie });
-  if (orders.data.orders?.length !== 1) throw new Error('Customer order history was not persisted');
+  if (orders.data.orders?.length !== 2) throw new Error('Customer order history was not persisted');
 }
 
 async function stopApi(child) {
