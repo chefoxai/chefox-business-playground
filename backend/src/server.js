@@ -1002,7 +1002,7 @@ app.get("/api/orders", auth, async (req, res) => {
 
 app.post("/api/orders", auth, async (req, res) => {
   const customerName = String(req.body?.customerName || "").trim();
-  const customerPhone = String(req.body?.customerPhone || "").trim();
+  const customerPhone = normalizePhone(req.body?.customerPhone);
   const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
   const channel = String(req.body?.channel || "manual");
   const notes = String(req.body?.notes || "").trim().slice(0, 1000) || null;
