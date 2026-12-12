@@ -451,16 +451,71 @@ app.post("/api/orders", auth, async (req, res) => {
 app.patch("/api/orders/:id", auth, async (req, res) => {
   const status = String(req.body?.status || "");
   if (!["Pending","Processing","Delivered","Cancelled","Returned"].includes(status)) return fail(res, 400, "Invalid order status");
+  const client = await pool.connect();
   try {
-    const { rows } = await pool.query(
-      "UPDATE chefox.orders SET status=$1,updated_at=now() WHERE id=$2 AND user_id=$3 RETURNING id,order_number,status,updated_at",
-      [status,req.params.id,req.user.sub],
+    await client.query("BEGIN");
+    const { rows: currentRows } = await client.query(
+      "SELECT id,status,stock_reserved FROM chefox.orders WHERE id=$1 AND user_id=$2 FOR UPDATE",
+      [req.params.id,req.user.sub],
     );
-    if (!rows[0]) return fail(res, 404, "Order not found");
+    const current = currentRows[0];
+    if (!current) {
+      await client.query("ROLLBACK");
+      return fail(res, 404, "Order not found");
+    }
+    if (current.status === "Returned" && status !== "Returned") {
+      await client.query("ROLLBACK");
+      return fail(res, 409, "A returned order cannot be reopened automatically; inspect and restock items first");
+    }
+
+    if (status === "Cancelled" && current.status !== "Cancelled" && current.stock_reserved) {
+      const { rows: items } = await client.query(
+        "SELECT product_id,quantity FROM chefox.order_items WHERE order_id=$1 AND product_id IS NOT NULL",
+        [current.id],
+      );
+      for (const item of items) {
+        await client.query(
+          "UPDATE chefox.products SET stock=stock+$1,updated_at=now() WHERE id=$2 AND user_id=$3",
+          [item.quantity,item.product_id,req.user.sub],
+        );
+      }
+      current.stock_reserved = false;
+    }
+
+    if (current.status === "Cancelled" && status !== "Cancelled" && !current.stock_reserved) {
+      const { rows: items } = await client.query(
+        "SELECT product_id,quantity FROM chefox.order_items WHERE order_id=$1 AND product_id IS NOT NULL",
+        [current.id],
+      );
+      for (const item of items) {
+        const { rows: products } = await client.query(
+          "SELECT stock FROM chefox.products WHERE id=$1 AND user_id=$2 AND active=true FOR UPDATE",
+          [item.product_id,req.user.sub],
+        );
+        if (!products[0] || products[0].stock < item.quantity) {
+          await client.query("ROLLBACK");
+          return fail(res, 409, "Insufficient stock to reopen this order");
+        }
+        await client.query(
+          "UPDATE chefox.products SET stock=stock-$1,updated_at=now() WHERE id=$2 AND user_id=$3",
+          [item.quantity,item.product_id,req.user.sub],
+        );
+      }
+      current.stock_reserved = true;
+    }
+
+    const { rows } = await client.query(
+      "UPDATE chefox.orders SET status=$1,stock_reserved=$2,updated_at=now() WHERE id=$3 AND user_id=$4 RETURNING id,order_number,status,stock_reserved,updated_at",
+      [status,current.stock_reserved,req.params.id,req.user.sub],
+    );
+    await client.query("COMMIT");
     res.json({ order: rows[0] });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     console.error("Order status update failed:", error.message);
     fail(res, 500, "Could not update order");
+  } finally {
+    client.release();
   }
 });
 
