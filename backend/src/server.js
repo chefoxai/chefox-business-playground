@@ -334,7 +334,6 @@ app.post("/api/auth/signup",
       console.error("Signup verification email failed:", emailError.message);
     }
     res.status(201).json({
-      user: { id:user.id,full_name:user.full_name,username:user.username,email:user.email,role:user.role,created_at:user.created_at },
       verificationRequired: true,
       email: user.email,
       message: emailSent
