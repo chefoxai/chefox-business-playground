@@ -370,7 +370,7 @@ async function verifyCustomerWorkflows() {
       pageRecordId,
       senderId: '1234567890',
       sourceMessageId: 'ci-starter-order-'+unique,
-      confirmationMessage: 'Yes, please confirm this order.',
+      confirmationMessage: 'Yes please confirm this order.',
       customerName: 'Starter Buyer',
       customerPhone: '01712345678',
       deliveryAddress: '1 Starter Road, Dhaka',
