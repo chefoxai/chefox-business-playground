@@ -32,6 +32,7 @@ const paymentNumbers = {
   nagad: String(process.env.PAYMENT_NAGAD_NUMBER || "").trim(),
 };
 const frontendUrl = (process.env.FRONTEND_URL || "https://chefoxai.com").replace(/\/$/, "");
+const termsVersion = process.env.TERMS_VERSION || "2026-12-12";
 
 app.disable("x-powered-by");
 // Nginx is the single trusted reverse proxy in front of this API.
@@ -317,8 +318,8 @@ app.post("/api/auth/signup",
     // Public signup must never grant administrator privileges based on an email address.
     const role = "user";
     const { rows } = await pool.query(
-      "INSERT INTO chefox.users(full_name,username,email,password_hash,role,terms_accepted_at) VALUES($1,$2,$3,$4,$5,now()) RETURNING id,full_name,username,email,role,session_version,created_at",
-      [fullName, username, email, hash, role],
+      "INSERT INTO chefox.users(full_name,username,email,password_hash,role,terms_accepted_at,terms_version) VALUES($1,$2,$3,$4,$5,now(),$6) RETURNING id,full_name,username,email,role,session_version,created_at",
+      [fullName, username, email, hash, role, termsVersion],
     );
     const user = rows[0];
     const verificationToken = randomBytes(32).toString("base64url");
