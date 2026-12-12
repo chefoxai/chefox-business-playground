@@ -491,24 +491,42 @@ app.get("/api/public/facebook/callback", async (req, res) => {
     let totalPageCount = existingPageIds.size;
     let savedCount = 0;
     let skippedForLimit = false;
+    let skippedForOwnership = false;
     for (const page of pages) {
       if (!page.id || !page.name || !page.access_token) continue;
-      if (!existingPageIds.has(String(page.id)) && totalPageCount >= planRows[0].max_pages) {
+      const facebookPageId = String(page.id);
+      const { rows: ownerRows } = await pool.query("SELECT user_id FROM chefox.facebook_pages WHERE page_id=$1 LIMIT 1", [facebookPageId]);
+      if (ownerRows[0] && ownerRows[0].user_id !== userId) {
+        skippedForOwnership = true;
+        continue;
+      }
+      if (!existingPageIds.has(facebookPageId) && totalPageCount >= planRows[0].max_pages) {
         skippedForLimit = true;
         continue;
       }
       const encrypted = encryptFacebookToken(page.access_token);
-      const { rows: savedPages } = await pool.query("INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,page_url,status) VALUES($1,$2,$3,$4,'connected') ON CONFLICT(user_id,page_id) DO UPDATE SET page_name=EXCLUDED.page_name,page_url=EXCLUDED.page_url,status='connected' RETURNING id", [userId,String(page.id),String(page.name),page.link || ("https://www.facebook.com/" + page.id)]);
+      let savedPages;
+      try {
+        ({ rows: savedPages } = await pool.query("INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,page_url,status) VALUES($1,$2,$3,$4,'connected') ON CONFLICT(user_id,page_id) DO UPDATE SET page_name=EXCLUDED.page_name,page_url=EXCLUDED.page_url,status='connected' RETURNING id", [userId,facebookPageId,String(page.name),page.link || ("https://www.facebook.com/" + page.id)]));
+      } catch (error) {
+        // The unique Page-ownership index also protects simultaneous OAuth
+        // callbacks for two Chefox accounts that both manage the same Page.
+        if (error.code === "23505") { skippedForOwnership = true; continue; }
+        throw error;
+      }
       const pageRowId = savedPages[0].id;
       await pool.query("INSERT INTO chefox.facebook_page_secrets(page_id,access_token_ciphertext,access_token_iv,access_token_auth_tag,key_version) VALUES($1,$2,$3,$4,1) ON CONFLICT(page_id) DO UPDATE SET access_token_ciphertext=EXCLUDED.access_token_ciphertext,access_token_iv=EXCLUDED.access_token_iv,access_token_auth_tag=EXCLUDED.access_token_auth_tag,key_version=1,updated_at=now()", [pageRowId,encrypted.ciphertext,encrypted.iv,encrypted.authTag]);
       let webhookSubscribed = false;
       try { webhookSubscribed = await subscribeFacebookPage(String(page.id),page.access_token); }
       catch (error) { console.error("Facebook Page webhook subscription failed:", error.message); }
       await pool.query("UPDATE chefox.facebook_pages SET webhook_subscribed=$1 WHERE id=$2", [webhookSubscribed,pageRowId]);
-      if (!existingPageIds.has(String(page.id))) { existingPageIds.add(String(page.id)); totalPageCount += 1; }
+      if (!existingPageIds.has(facebookPageId)) { existingPageIds.add(facebookPageId); totalPageCount += 1; }
       savedCount += 1;
     }
-    finish(savedCount ? (skippedForLimit ? "page_limit_reached" : "connected") : (skippedForLimit ? "page_limit_reached" : "no_pages"));
+    const outcome = savedCount
+      ? (skippedForLimit ? "page_limit_reached" : skippedForOwnership ? "connected_with_skipped_pages" : "connected")
+      : (skippedForLimit ? "page_limit_reached" : skippedForOwnership ? "page_already_connected" : "no_pages");
+    finish(outcome);
   } catch (error) {
     console.error("Facebook OAuth callback failed:", error.message);
     finish("connection_failed");
