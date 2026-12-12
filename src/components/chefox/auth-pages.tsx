@@ -16,6 +16,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
   const [error, setError] = useState("");
   const [verificationSent, setVerificationSent] = useState(false);
   const [signupEmail, setSignupEmail] = useState("");
+  const [signupMessage, setSignupMessage] = useState("");
   if (!loading && session) return <Navigate to="/account" replace />;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPending(true); setError("");
@@ -26,6 +27,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
         const email = String(form.get("email") ?? "").trim().toLowerCase();
         const result = await signUpAccount({ fullName: String(form.get("fullName") ?? "").trim(), username: String(form.get("username") ?? "").trim().toLowerCase(), email, password });
         setSignupEmail(result.email || email);
+        setSignupMessage(result.message);
         setVerificationSent(true);
         return;
       }
@@ -44,7 +46,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
       {verificationSent ? <div className="text-center">
         <CheckCircle2 className="mx-auto mb-4 text-primary w-9 h-9" />
         <h2 className="font-bold text-xl mb-3">Check your email</h2>
-        <p className="text-sm text-muted-foreground">We created your account. Open the verification link sent to <b>{signupEmail}</b> before logging in.</p>
+        <p className="text-sm text-muted-foreground">{signupMessage} <b>{signupEmail}</b></p>
         <Button asChild className="w-full mt-5"><Link to="/verify-email">Resend verification email</Link></Button>
         <Button asChild variant="outline" className="w-full mt-3"><Link to="/login">Back to log in</Link></Button>
       </div> : <form onSubmit={submit}>
