@@ -442,7 +442,7 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
       }
       if (n8nTenantWebhookUrl && n8nTenantWebhookSecret) {
         try {
-          const response = await fetch(n8nTenantWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "x-chefox-webhook-secret": n8nTenantWebhookSecret }, body: JSON.stringify({ userId: page.user_id, pageRecordId: page.id, pageId, pageName: page.page_name, senderId, messageId, text: messageText, timestamp: event.timestamp || null }), signal: AbortSignal.timeout(8000) });
+          const response = await fetch(n8nTenantWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: page.user_id, pageRecordId: page.id, pageId, pageName: page.page_name, senderId, messageId, text: messageText, timestamp: event.timestamp || null }), signal: AbortSignal.timeout(8000) });
           await pool.query("UPDATE chefox.facebook_message_events SET status=$1,processed_at=now() WHERE message_id=$2", [response.ok ? "forwarded" : "failed",messageId]);
           if (!response.ok) console.error("Tenant Messenger workflow returned HTTP " + response.status);
         } catch (error) {
