@@ -88,9 +88,15 @@ function decryptFacebookToken(record) {
   decipher.setAuthTag(Buffer.from(record.access_token_auth_tag, "base64"));
   return Buffer.concat([decipher.update(Buffer.from(record.access_token_ciphertext, "base64")), decipher.final()]).toString("utf8");
 }
+function facebookAppSecretProof(accessToken) {
+  if (!facebookAppSecret || !accessToken) return null;
+  return createHmac("sha256",facebookAppSecret).update(accessToken).digest("hex");
+}
 async function facebookGraphGet(path, params = {}) {
   const url = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + path);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
+  const proof = facebookAppSecretProof(params.access_token);
+  if (proof) url.searchParams.set("appsecret_proof",proof);
   const response = await fetch(url);
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.error) throw new Error("Meta Graph API request failed");
@@ -100,6 +106,8 @@ async function subscribeFacebookPage(pageId, pageToken) {
   const url = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + pageId + "/subscribed_apps");
   url.searchParams.set("subscribed_fields", "messages,messaging_postbacks");
   url.searchParams.set("access_token", pageToken);
+  const proof = facebookAppSecretProof(pageToken);
+  if (proof) url.searchParams.set("appsecret_proof",proof);
   const response = await fetch(url, { method: "POST" });
   const data = await response.json().catch(() => ({}));
   return response.ok && data.success === true;
@@ -566,6 +574,8 @@ app.delete("/api/facebook/pages/:id", auth, async (req, res) => {
         const accessToken = decryptFacebookToken(rows[0]);
         const url = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + rows[0].page_id + "/subscribed_apps");
         url.searchParams.set("access_token", accessToken);
+        const proof = facebookAppSecretProof(accessToken);
+        if (proof) url.searchParams.set("appsecret_proof",proof);
         await fetch(url, { method: "DELETE", signal: AbortSignal.timeout(8000) });
       } catch (error) {
         console.error("Facebook Page unsubscribe failed:", error.message);
