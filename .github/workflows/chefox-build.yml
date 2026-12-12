@@ -45,6 +45,8 @@ jobs:
         run: bun run test
       - name: Check API JavaScript syntax
         run: node --check backend/src/server.js
+      - name: Validate shared n8n workflow structure
+        run: node backend/scripts/validate-n8n-workflow.mjs
       - name: Test PostgreSQL migrations across API restarts
         run: |
           npm install --prefix backend --omit=dev
