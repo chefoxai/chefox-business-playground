@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowRight, CheckCircle2, KeyRound, Sparkles } from "lucide-react";
-import { signInWithIdentifier, signUpAccount } from "@/lib/chefox/account.functions";
+import { requestPasswordReset, resetPassword, signInWithIdentifier, signUpAccount } from "@/lib/chefox/account.functions";
 import { setAccessToken } from "@/lib/chefox/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,8 +52,71 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
   </SiteShell>;
 }
 export function ForgotPasswordPage() {
-  return <SiteShell><PageTitle kicker="Account recovery" title="Password recovery is coming soon." description="For now, contact Chefox AI support to reset your password securely." /><div className="form-panel text-center"><KeyRound className="mx-auto mb-4 text-primary" /><p className="text-sm text-muted-foreground">Email-based password reset will be enabled after the email delivery service is configured.</p><Button asChild className="mt-6"><Link to="/login">Back to log in</Link></Button></div></SiteShell>;
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      await requestPasswordReset(email.trim().toLowerCase());
+      setSent(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not request a password reset.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return <SiteShell>
+    <PageTitle kicker="Account recovery" title="Reset your password." description="Enter your account email. If it matches a Chefox AI account, we will send a one-time reset link." />
+    <div className="form-panel">
+      <KeyRound className="mx-auto mb-5 text-primary w-8 h-8" />
+      {sent ? <div className="text-center"><CheckCircle2 className="mx-auto mb-3 text-primary" /><p className="text-sm text-muted-foreground">If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.</p></div> : <form onSubmit={(event) => void submit(event)}>
+        <label className="form-label" htmlFor="reset-email">Email</label>
+        <Input id="reset-email" name="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="mb-4" />
+        {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
+        <Button type="submit" className="w-full h-11" disabled={pending}>{pending ? "Sending…" : "Send reset link"}<ArrowRight /></Button>
+      </form>}
+      <Button asChild variant="outline" className="w-full mt-5"><Link to="/login">Back to log in</Link></Button>
+    </div>
+  </SiteShell>;
 }
 export function ResetPasswordPage() {
-  return <SiteShell><PageTitle kicker="Account recovery" title="Password reset is not available yet." description="The local account system does not send reset emails yet." /><div className="form-panel text-center"><CheckCircle2 className="mx-auto mb-4 text-primary" /><p className="text-sm text-muted-foreground">Please contact support for account recovery until secure email delivery is configured.</p><Button asChild className="mt-6"><Link to="/login">Back to log in</Link></Button></div></SiteShell>;
+  const search = useSearch({ strict: false }) as { token?: string };
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (!search.token) { setError("This password reset link is missing or invalid."); return; }
+    if (password !== confirmPassword) { setError("The passwords do not match."); return; }
+    setPending(true);
+    try {
+      await resetPassword(search.token, password);
+      setDone(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "This reset link may have expired. Request a new one.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return <SiteShell>
+    <PageTitle kicker="Account recovery" title="Choose a new password." description="Use at least 8 characters. This one-time link expires after 30 minutes." />
+    <div className="form-panel">
+      <KeyRound className="mx-auto mb-5 text-primary w-8 h-8" />
+      {done ? <div className="text-center"><CheckCircle2 className="mx-auto mb-3 text-primary" /><p className="text-sm text-muted-foreground">Your password has been reset. All previous sessions have been signed out.</p><Button asChild className="w-full mt-5"><Link to="/login">Log in with new password</Link></Button></div> : <form onSubmit={(event) => void submit(event)}>
+        <label className="form-label" htmlFor="new-password">New password</label>
+        <Input id="new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} className="mb-4" />
+        <label className="form-label" htmlFor="confirm-password">Confirm new password</label>
+        <Input id="confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mb-4" />
+        {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
+        <Button type="submit" className="w-full h-11" disabled={pending || !search.token}>{pending ? "Updating…" : "Reset password"}<ArrowRight /></Button>
+      </form>}
+    </div>
+  </SiteShell>;
 }
