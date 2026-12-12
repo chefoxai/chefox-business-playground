@@ -76,6 +76,28 @@ storage, or commit secrets to Git.
 The shared n8n workflow is a manual import at this stage; automated per-customer workflow
 provisioning is not implemented. Import and test it in the private n8n editor before activation.
 
+## Facebook Page tenant ownership
+
+A Facebook Page may be connected to only one Chefox customer account. Migration
+`013_facebook_page_global_ownership` adds a global unique index on
+`chefox.facebook_pages.page_id`; the webhook router must never choose an arbitrary
+tenant when the same Page appears under multiple accounts.
+
+The migration stops rather than deleting or reassigning data if the existing database
+already contains duplicate Page ownership. Before retrying, inspect only the Page IDs and
+owner counts (do not query or print access tokens):
+
+```sql
+SELECT page_id, count(*) AS owner_count
+FROM chefox.facebook_pages
+GROUP BY page_id
+HAVING count(*) > 1;
+```
+
+Resolve each duplicate with the actual business owner and a verified backup before
+removing any redundant Page record. Do not merge, copy or expose encrypted token rows
+between tenants. The OAuth callback skips Pages already owned by another Chefox account.
+
 ## Databases created from an earlier draft schema
 
 An earlier draft of the initial schema included `chefox.facebook_page_secrets` with a plaintext
