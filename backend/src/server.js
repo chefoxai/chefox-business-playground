@@ -685,6 +685,56 @@ app.patch("/api/admin/pages/:id", auth, admin, async (req, res) => {
   } catch (error) { console.error(error); fail(res, 500, "Could not update automation"); }
 });
 
+function hasValidInternalKey(req) {
+  const expected = Buffer.from(n8nTenantWebhookSecret);
+  const supplied = Buffer.from(String(req.headers["x-chefox-internal-key"] || ""));
+  return expected.length >= 32 && supplied.length === expected.length && timingSafeEqual(expected,supplied);
+}
+
+app.post("/internal/tenant/products", async (req, res) => {
+  if (!hasValidInternalKey(req)) return fail(res, 401, "Unauthorized");
+  const userId = String(req.body?.userId || "");
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return fail(res, 400, "Invalid customer");
+  try {
+    const { rows } = await pool.query("SELECT name,sku,category,description,price,stock FROM chefox.products WHERE user_id=$1 AND active=true ORDER BY name LIMIT 200", [userId]);
+    res.json({ products: rows });
+  } catch (error) {
+    console.error("Internal product lookup failed:", error.message);
+    fail(res, 500, "Could not load customer products");
+  }
+});
+
+app.post("/internal/tenant/send-message", async (req, res) => {
+  if (!hasValidInternalKey(req)) return fail(res, 401, "Unauthorized");
+  const pageRecordId = String(req.body?.pageRecordId || "");
+  const senderId = String(req.body?.senderId || "");
+  const messageText = String(req.body?.text || "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\\d{5,30}$/.test(senderId) || !messageText || messageText.length > 2000) {
+    return fail(res, 400, "Invalid Messenger reply");
+  }
+  try {
+    const { rows } = await pool.query(
+      "SELECT p.page_id,s.access_token_ciphertext,s.access_token_iv,s.access_token_auth_tag FROM chefox.facebook_pages p JOIN chefox.facebook_page_secrets s ON s.page_id=p.id WHERE p.id=$1 AND p.status IN ('connected','automation_active') AND p.webhook_subscribed=true",
+      [pageRecordId],
+    );
+    if (!rows[0]) return fail(res, 404, "Connected Facebook Page not found");
+    const accessToken = decryptFacebookToken(rows[0]);
+    const response = await fetch("https://graph.facebook.com/" + facebookGraphVersion + "/" + rows[0].page_id + "/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipient: { id: senderId }, messaging_type: "RESPONSE", message: { text: messageText }, access_token: accessToken }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.error) {
+      console.error("Messenger send failed:", data.error?.code || response.status);
+      return fail(res, 502, "Facebook could not send the reply");
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Internal Messenger send failed:", error.message);
+    fail(res, 500, "Could not send Messenger reply");
+  }
+});
 app.use((_req, res) => fail(res, 404, "Not found"));
 const currentDir = dirname(fileURLToPath(import.meta.url));
 async function runMigrations() {
