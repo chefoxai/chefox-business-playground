@@ -58,7 +58,7 @@ The GitHub Pages deployment defaults to `https://api.chefoxai.com` if the option
 - Configure the new app's Page Webhooks callback as `https://api.chefoxai.com/api/public/facebook/webhook`, with the same `FACEBOOK_VERIFY_TOKEN`. Subscribe the Page object to `messages`; complete Meta App Review / Advanced Access for Page permissions before accepting customers outside the app roles.
 - Test with a separate test Facebook Page first. Do not connect GITOS to both apps while both automations are active, or customers may receive duplicate AI replies.
 - The API stores Page access tokens only as AES-256-GCM ciphertext, IV and authentication tag. Losing the encryption key makes stored tokens unrecoverable.
-- Import `automation/n8n/chefox-tenant-messenger.workflow.json` into the private n8n editor. Replace the internal-secret and Gemini placeholders, select a currently supported Gemini model, test with a test Page, then activate the workflow.
+- Import `automation/n8n/chefox-tenant-messenger.workflow.json` into the private n8n editor. Create encrypted n8n Header Auth credentials for the internal API (`x-chefox-internal-key` = `N8N_TENANT_WEBHOOK_SECRET`) and Gemini (`x-goog-api-key` = your Gemini API key), select them on the corresponding HTTP Request nodes, choose a currently supported Gemini model, test with a test Page, then activate the workflow.
 - The shared workflow handles text-based product Q&A and multi-turn order collection. Attachments, voice/image understanding, automated returns and human handover are not included in this MVP.
 
 ## Authentication and limitations
