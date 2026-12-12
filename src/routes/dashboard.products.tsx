@@ -5,7 +5,7 @@ export const Route = createFileRoute("/dashboard/products")({
   head: () =>
     pageHead(
       "Products & inventory",
-      "Explore products & inventory in the fictional Chefox AI business demo workspace.",
+      "Manage your product catalog and live stock.",
     ),
   component: LiveProductsPage,
 });
