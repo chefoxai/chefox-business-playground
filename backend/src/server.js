@@ -564,23 +564,42 @@ app.post("/api/products", auth, async (req, res) => {
   if (!Number.isFinite(costPrice) || costPrice < 0 || costPrice > 999999999) return fail(res, 400, "Enter a valid product cost");
   if (!Number.isInteger(stock) || stock < 0 || stock > 10000000) return fail(res, 400, "Enter a valid stock quantity");
   if (sku && sku.length > 80) return fail(res, 400, "SKU is too long");
-  const { rows: plans } = await pool.query(
-    "SELECT p.max_products FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
-    [req.user.sub],
-  );
-  if (!plans[0]) return fail(res, 403, "An active subscription is required to add products");
-  const { rows: counts } = await pool.query("SELECT count(*)::int AS total FROM chefox.products WHERE user_id=$1 AND active=true", [req.user.sub]);
-  if (counts[0].total >= plans[0].max_products) return fail(res, 403, "Your package product limit has been reached");
+
+  // Serialize catalog creation per tenant so parallel requests cannot race
+  // past the active subscription's product quota.
+  const client = await pool.connect();
   try {
-    const { rows } = await pool.query(
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [req.user.sub]);
+    const { rows: plans } = await client.query(
+      "SELECT p.max_products FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
+      [req.user.sub],
+    );
+    if (!plans[0]) {
+      await client.query("ROLLBACK");
+      return fail(res, 403, "An active subscription is required to add products");
+    }
+    const { rows: counts } = await client.query(
+      "SELECT count(*)::int AS total FROM chefox.products WHERE user_id=$1 AND active=true",
+      [req.user.sub],
+    );
+    if (counts[0].total >= plans[0].max_products) {
+      await client.query("ROLLBACK");
+      return fail(res, 403, "Your package product limit has been reached");
+    }
+    const { rows } = await client.query(
       "INSERT INTO chefox.products(user_id,name,sku,category,description,price,cost_price,stock) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,name,sku,category,description,price,cost_price,stock,active,created_at,updated_at",
       [req.user.sub,name,sku,category,description,price,costPrice,stock],
     );
+    await client.query("COMMIT");
     res.status(201).json({ product: rows[0] });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     if (error.code === "23505") return fail(res, 409, "This SKU is already used in your catalog");
     console.error("Product create failed:", error.message);
     fail(res, 500, "Could not create product");
+  } finally {
+    client.release();
   }
 });
 
