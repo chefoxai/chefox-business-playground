@@ -41,3 +41,10 @@ export async function resetPassword(token: string, password: string) {
     body: JSON.stringify({ token, password }),
   });
 }
+
+export async function updateSupportRequest(id: string, status: "open" | "in_progress" | "resolved") {
+  return apiRequest<{ request: { id:string; status:string } }>("/api/admin/support/" + encodeURIComponent(id), {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  }, true);
+}
