@@ -67,9 +67,6 @@ services:
       N8N_RUNNERS_ENABLED: "true"
       GENERIC_TIMEZONE: Asia/Dhaka
       TZ: Asia/Dhaka
-    depends_on:
-      postgres:
-        condition: service_healthy
     volumes:
       - n8n_data:/home/node/.n8n
     ports:
