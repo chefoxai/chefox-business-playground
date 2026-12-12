@@ -149,7 +149,13 @@ export function AccountPage() {
         <div className="grid lg:grid-cols-2 gap-6">
           <form className="chart-panel" onSubmit={purchase}>
             <h2 className="font-semibold text-lg mb-2">Buy a package</h2>
-            <p className="text-xs text-muted-foreground mb-6">Pay with bKash or Nagad using the merchant number provided by Chefox AI, then submit your transaction details for review.</p>
+            <p className="text-xs text-muted-foreground mb-4">Send the exact package amount to one of the merchant accounts below, then submit your transaction details for review.</p>
+            <div className="rounded-xl border border-border bg-muted/30 p-4 mb-6 text-sm">
+              <p className="font-semibold mb-2">Chefox AI merchant payment destinations</p>
+              <p>bKash: <span className="font-semibold tabular-nums">{data.paymentNumbers?.bkash || "Not configured"}</span></p>
+              <p>Nagad: <span className="font-semibold tabular-nums">{data.paymentNumbers?.nagad || "Not configured"}</span></p>
+              {!data.paymentNumbers?.bkash && !data.paymentNumbers?.nagad && <p className="text-xs text-muted-foreground mt-2">Payment destinations are not configured yet. Please contact Chefox AI support before sending money.</p>}
+            </div>
             <label className="form-label" htmlFor="planId">Package</label>
             <select id="planId" name="planId" className="field-select w-full mb-4" required>
               {data.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} — {bdt(plan.monthly_price_bdt)}/month · {plan.max_pages} Pages · {plan.max_products} products · {plan.monthly_ai_messages} AI messages/month</option>)}
