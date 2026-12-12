@@ -47,14 +47,34 @@ The admin middleware reads the current role from PostgreSQL on every admin reque
 demotion takes effect immediately even if the account still has a valid session cookie.
 Keep database credentials private and restrict shell/database access to trusted operators.
 
-## Facebook Page credentials: not enabled yet
+## Facebook Page credentials and Meta OAuth
 
-The initial schema deliberately does not create a plaintext Facebook access-token column or
-table. Facebook OAuth is not implemented in this backend yet. Do not store Page tokens in
-workflow fields, logs, ordinary text columns, or frontend storage. Before enabling Meta OAuth,
-implement state/CSRF validation, least-privilege Meta permissions, encrypted token storage
-using a key kept outside PostgreSQL, token rotation/revocation handling, per-user ownership
-checks, and tests proving secrets never appear in API responses or logs.
+The current backend implements customer-authorized Facebook OAuth, one-time state validation,
+long-lived user-token exchange, Page discovery, AES-256-GCM encryption of Page access tokens,
+Page webhook subscription, signed webhook verification, and tenant-scoped Page disconnection.
+
+Required private API environment values:
+
+- `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` from the Meta app.
+- `FACEBOOK_REDIRECT_URI=https://api.chefoxai.com/api/public/facebook/callback`, registered
+  exactly in the Meta app's Valid OAuth Redirect URIs.
+- `FACEBOOK_VERIFY_TOKEN`, shared with Meta Webhooks.
+- `FACEBOOK_TOKEN_ENCRYPTION_KEY`, exactly 64 hexadecimal characters (32 random bytes).
+- `FACEBOOK_GRAPH_VERSION=v27.0` and `FRONTEND_URL=https://chefoxai.com`.
+
+The Page webhook callback is
+`https://api.chefoxai.com/api/public/facebook/webhook`. Configure the Page object and
+`messages` subscription in Meta. Request the Page permissions used by the OAuth flow and
+complete App Review / Advanced Access before accepting customers outside the app's roles.
+
+Page tokens are stored only as ciphertext, IV and authentication tag in
+`chefox.facebook_page_secrets`. The encryption key must remain outside PostgreSQL and must be
+backed up separately in an encrypted secret store. Losing the key makes saved Page tokens
+unrecoverable. Never print tokens, include them in API responses, place them in frontend
+storage, or commit secrets to Git.
+
+The shared n8n workflow is a manual import at this stage; automated per-customer workflow
+provisioning is not implemented. Import and test it in the private n8n editor before activation.
 
 ## Databases created from an earlier draft schema
 
@@ -73,7 +93,9 @@ copy token values into logs, chat, tickets, or unencrypted backups.
 
 - Signup does not yet verify email addresses.
 - Password reset email delivery is not implemented.
-- Facebook OAuth and per-customer n8n workflow provisioning are not implemented.
+- Signup email verification and password-reset email delivery are not implemented.
+- Per-customer n8n workflow provisioning is manual; the shared tenant workflow must be imported,
+  configured with the private internal secret and Gemini credentials, tested, and activated.
 - Subscription requests record manual bKash/Nagad payments for administrator review; this is
   not automatic recurring billing.
 - This document does not authorize replacing an existing local n8n SQLite configuration or
