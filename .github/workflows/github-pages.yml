@@ -23,7 +23,7 @@ jobs:
       - name: Build static frontend
         run: bun run build:pages --base "${{ steps.pages.outputs.base_path }}/"
         env:
-          VITE_CHEFOX_API_URL: ${{ vars.CHEFOX_API_URL }}
+          VITE_CHEFOX_API_URL: ${{ vars.CHEFOX_API_URL || 'https://api.chefoxai.com' }}
       - run: node scripts/prepare-pages.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
