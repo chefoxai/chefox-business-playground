@@ -582,20 +582,41 @@ type SettingsSummary = {
   pages: { id:string; page_name:string; status:string; webhook_subscribed:boolean }[];
   plans: { slug:string; max_pages:number; max_products:number; monthly_ai_messages:number }[];
   usage: { products:number; pages:number; monthly_ai_messages:number };
+  storeSettings: { delivery_fee_bdt:number|string; free_delivery_threshold_bdt:number|string|null };
 };
 
 export function LiveSettingsPage() {
   const [data, setData] = useState<SettingsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [savingDelivery, setSavingDelivery] = useState(false);
+  const [deliveryForm, setDeliveryForm] = useState({ fee: "0", freeThreshold: "" });
   useEffect(() => {
     let active = true;
-    apiRequest<SettingsSummary>("/api/account/overview")
-      .then((result) => { if (active) setData(result); })
+    Promise.all([apiRequest<Omit<SettingsSummary,"storeSettings">>("/api/account/overview"),apiRequest<{ settings: SettingsSummary["storeSettings"] }>("/api/store/settings")])
+      .then(([account,store]) => { if (active) { setData({ ...account, storeSettings:store.settings }); setDeliveryForm({ fee:String(store.settings.delivery_fee_bdt ?? 0), freeThreshold:store.settings.free_delivery_threshold_bdt === null ? "" : String(store.settings.free_delivery_threshold_bdt) }); } })
       .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load account settings."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+  async function saveDeliverySettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingDelivery(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ settings: SettingsSummary["storeSettings"] }>("/api/store/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ deliveryFee:Number(deliveryForm.fee), freeDeliveryThreshold:deliveryForm.freeThreshold === "" ? null : Number(deliveryForm.freeThreshold) }),
+      });
+      setData((current) => current ? { ...current, storeSettings:result.settings } : current);
+      setDeliveryForm({ fee:String(result.settings.delivery_fee_bdt), freeThreshold:result.settings.free_delivery_threshold_bdt === null ? "" : String(result.settings.free_delivery_threshold_bdt) });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save delivery settings.");
+    } finally {
+      setSavingDelivery(false);
+    }
+  }
+
   return (
     <>
       <PageTitle title="Account & integrations" description="Review your profile, active package and connected Pages." />
@@ -606,6 +627,15 @@ export function LiveSettingsPage() {
           <div className="metric"><div className="metric-label">Products used</div><div className="metric-value">{data.usage.products}</div></div>
           <div className="metric"><div className="metric-label">Facebook Pages connected</div><div className="metric-value">{data.usage.pages}</div></div>
           <div className="metric"><div className="metric-label">AI messages this month</div><div className="metric-value">{data.usage.monthly_ai_messages}</div></div>
+        </div>
+        <div className="chart-panel mb-5">
+          <h2 className="font-semibold mb-2">Delivery pricing</h2>
+          <p className="text-xs text-muted-foreground mb-4">Set the flat delivery charge for manual and Messenger-created orders. Leave the free-delivery threshold blank to always charge the flat fee.</p>
+          <form onSubmit={(event) => void saveDeliverySettings(event)} className="grid sm:grid-cols-3 gap-3 items-end">
+            <label className="text-xs">Delivery fee (BDT)<Input required type="number" min="0" max="100000" step="0.01" value={deliveryForm.fee} onChange={(event) => setDeliveryForm({ ...deliveryForm, fee:event.target.value })} /></label>
+            <label className="text-xs">Free delivery from (BDT)<Input type="number" min="0.01" max="10000000" step="0.01" placeholder="No free delivery" value={deliveryForm.freeThreshold} onChange={(event) => setDeliveryForm({ ...deliveryForm, freeThreshold:event.target.value })} /></label>
+            <Button type="submit" disabled={savingDelivery}>{savingDelivery ? "Saving…" : "Save delivery pricing"}</Button>
+          </form>
         </div>
         <div className="grid lg:grid-cols-2 gap-5">
           <div className="chart-panel"><h2 className="font-semibold mb-4">Account profile</h2><div className="py-3 border-b"><p className="text-xs text-muted-foreground">Name</p><p className="text-sm mt-1">{data.profile.full_name}</p></div><div className="py-3 border-b"><p className="text-xs text-muted-foreground">Username</p><p className="text-sm mt-1">@{data.profile.username}</p></div><div className="py-3"><p className="text-xs text-muted-foreground">Email</p><p className="text-sm mt-1">{data.profile.email}</p></div><Button asChild className="mt-4"><Link to="/account">Manage account and payments</Link></Button></div>
