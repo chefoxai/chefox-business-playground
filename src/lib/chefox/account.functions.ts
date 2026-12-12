@@ -20,3 +20,7 @@ export async function updatePageAutomation({ data }: { data: { id: string; statu
 export async function startFacebookConnection(): Promise<{ url: string }> {
   return apiRequest<{ url: string }>("/api/facebook/connect", { method: "POST" }, true);
 }
+
+export async function disconnectFacebookPage(pageId: string) {
+  return apiRequest<{ success: boolean }>("/api/facebook/pages/" + encodeURIComponent(pageId), { method: "DELETE" }, true);
+}
