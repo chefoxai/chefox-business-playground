@@ -353,36 +353,30 @@ async function verifyCustomerWorkflows() {
   });
   if (loadedContext.data.context?.selectedProduct !== product.data.product.id) throw new Error('Messenger conversation context was not isolated and persisted');
 
-  const internalOrder = await apiRequest('/internal/tenant/orders', {
-    method: 'POST',
-    internalKey,
-    body: {
-      userId: signup.data.user.id,
-      pageRecordId,
-      senderId: '1234567890',
-      sourceMessageId: 'ci-messenger-order-'+unique,
-      customerName: 'Messenger Buyer',
-      customerPhone: '01712345678',
-      deliveryAddress: '2 Messenger Road, Dhaka',
-      items: [{ productId: product.data.product.id, quantity: 1 }],
-    },
-  });
-  if (internalOrder.response.status !== 201 || internalOrder.data.order.channel !== 'messenger') throw new Error('Internal Messenger order creation failed: ' + JSON.stringify(internalOrder.data));
-  const duplicateInternalOrder = await apiRequest('/internal/tenant/orders', {
-    method: 'POST',
-    internalKey,
-    body: {
-      userId: signup.data.user.id,
-      pageRecordId,
-      senderId: '1234567890',
-      sourceMessageId: 'ci-messenger-order-'+unique,
-      customerName: 'Messenger Buyer',
-      customerPhone: '01712345678',
-      deliveryAddress: '2 Messenger Road, Dhaka',
-      items: [{ productId: product.data.product.id, quantity: 1 }],
-    },
-  });
-  if (duplicateInternalOrder.response.status !== 200 || duplicateInternalOrder.data.duplicate !== true || duplicateInternalOrder.data.order.id !== internalOrder.data.order.id) throw new Error('Duplicate Messenger delivery created a second order');
+  const messengerOrderPayload = {
+    userId: signup.data.user.id,
+    pageRecordId,
+    senderId: '1234567890',
+    sourceMessageId: 'ci-messenger-order-'+unique,
+    customerName: 'Messenger Buyer',
+    customerPhone: '01712345678',
+    deliveryAddress: '2 Messenger Road, Dhaka',
+    items: [{ productId: product.data.product.id, quantity: 1 }],
+  };
+  // Simulate Meta/n8n retry overlap: both requests arrive before either
+  // transaction has finished creating the order.
+  const concurrentAttempts = await Promise.all([
+    apiRequest('/internal/tenant/orders', { method: 'POST', internalKey, body: messengerOrderPayload }),
+    apiRequest('/internal/tenant/orders', { method: 'POST', internalKey, body: messengerOrderPayload }),
+  ]);
+  const internalOrder = concurrentAttempts.find((attempt) => attempt.response.status === 201);
+  const duplicateInternalOrder = concurrentAttempts.find((attempt) => attempt.response.status === 200 && attempt.data.duplicate === true);
+  if (!internalOrder || internalOrder.data.order.channel !== 'messenger') {
+    throw new Error('Concurrent Messenger order creation failed: ' + JSON.stringify(concurrentAttempts.map((attempt) => ({ status: attempt.response.status, data: attempt.data }))));
+  }
+  if (!duplicateInternalOrder || duplicateInternalOrder.data.order.id !== internalOrder.data.order.id) {
+    throw new Error('Concurrent duplicate Messenger delivery did not return the existing order: ' + JSON.stringify(concurrentAttempts.map((attempt) => ({ status: attempt.response.status, data: attempt.data }))));
+  }
   const stockAfterDuplicate = await pool.query("SELECT stock FROM chefox.products WHERE id=$1", [product.data.product.id]);
   if (stockAfterDuplicate.rows[0].stock !== 2) throw new Error('Duplicate Messenger delivery reserved inventory twice');
   const clearedContext = await apiRequest('/internal/tenant/conversation/get', {
