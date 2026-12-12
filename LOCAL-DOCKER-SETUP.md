@@ -50,7 +50,7 @@ in GitHub itself; an artifact `CNAME` file does not configure the Pages domain.
 1. In the repository, open **Settings → Pages → Custom domain**, enter
    `chefoxai.com`, and save. GitHub recommends verifying ownership under your
    account/organization **Settings → Pages → Add a domain** before configuring DNS.
-2. In Cloudflare DNS, point the apex domain to GitHub Pages with these four A records:
+2. In Cloudflare DNS, point the apex domain to GitHub Pages with these four A records. Set the apex and `www` records to **DNS only (grey cloud)** while GitHub verifies the domain and provisions its TLS certificate; do not route the frontend through the Cloudflare Tunnel:
 
    | Type | Name | IPv4 address |
    |---|---|---|
