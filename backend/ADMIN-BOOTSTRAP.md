@@ -22,7 +22,7 @@ Before applying this backend to any existing or production database:
 Public signup always assigns the `user` role. Never add an admin-email allowlist to public
 signup and never expose an admin-registration endpoint.
 
-1. Create the intended administrator account through the normal signup page.
+1. Create the intended administrator account through the normal signup page and complete the email verification link.
 2. Connect to the PostgreSQL service using the project's existing local Compose environment:
 
    ```sh
