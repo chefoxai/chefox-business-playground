@@ -29,9 +29,6 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-chefox}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chefox_ai}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
     ports:
       - "127.0.0.1:3001:3001"
 
@@ -58,13 +55,6 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
       N8N_SECURE_COOKIE: "false"
       N8N_RUNNERS_ENABLED: "true"
-      DB_TYPE: postgresdb
-      DB_POSTGRESDB_HOST: postgres
-      DB_POSTGRESDB_PORT: 5432
-      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-chefox_ai}
-      DB_POSTGRESDB_USER: ${POSTGRES_USER:-chefox}
-      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_POSTGRESDB_SCHEMA: n8n
       GENERIC_TIMEZONE: Asia/Dhaka
       TZ: Asia/Dhaka
     depends_on:
