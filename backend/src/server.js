@@ -431,6 +431,14 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
         [messageId,page.id,senderId,messageText],
       );
       if (!inserted[0]) continue;
+      const { rows: usageRows } = await pool.query(
+        "SELECT p.monthly_ai_messages,(SELECT count(*)::int FROM chefox.facebook_message_events e JOIN chefox.facebook_pages fp ON fp.id=e.page_record_id WHERE fp.user_id=$1 AND e.received_at>=date_trunc('month',now())) AS used FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
+        [page.user_id],
+      );
+      if (!usageRows[0] || usageRows[0].used >= usageRows[0].monthly_ai_messages) {
+        await pool.query("UPDATE chefox.facebook_message_events SET status='pending' WHERE message_id=$1", [messageId]);
+        continue;
+      }
       if (n8nTenantWebhookUrl && n8nTenantWebhookSecret) {
         try {
           const response = await fetch(n8nTenantWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "x-chefox-webhook-secret": n8nTenantWebhookSecret }, body: JSON.stringify({ userId: page.user_id, pageRecordId: page.id, pageId, pageName: page.page_name, senderId, messageId, text: messageText, timestamp: event.timestamp || null }), signal: AbortSignal.timeout(8000) });
