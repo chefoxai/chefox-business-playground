@@ -100,16 +100,24 @@ between tenants. The OAuth callback skips Pages already owned by another Chefox 
 
 ## Databases created from an earlier draft schema
 
-An earlier draft of the initial schema included `chefox.facebook_page_secrets` with a plaintext
-`access_token` column. Removing that table definition from the current initial migration does
-not automatically remove the table from a database where the older draft was already applied.
-The migration runner intentionally does not drop existing tables or rows.
+An earlier draft of the schema included `chefox.facebook_page_secrets.access_token` as plaintext. Migration 013 deliberately fails closed if that legacy column exists; the API will not start against that schema and will not silently use or expose those tokens.
 
-Before using a database that may have run that earlier draft, inspect only whether the legacy
-table exists and how many rows it contains; never print or export token values. If it is empty,
-it can be removed in a separately reviewed migration. If it contains rows, stop the rollout and
-plan a controlled encryption-and-rotation procedure before removing the old storage. Do not
-copy token values into logs, chat, tickets, or unencrypted backups.
+Inspect only the table definition and row count. Never select, print, export or copy token values:
+
+```sql
+SELECT column_name
+FROM information_schema.columns
+WHERE table_schema='chefox' AND table_name='facebook_page_secrets';
+SELECT count(*) FROM chefox.facebook_page_secrets;
+```
+
+If the legacy table exists, take a protected database backup first. Revoke the affected Page tokens in Meta. Then, after confirming the table is the old plaintext token table and not the current encrypted vault, drop only that table:
+
+```sql
+DROP TABLE chefox.facebook_page_secrets;
+```
+
+Restart the API. Migration 013 will create the correct AES-256-GCM encrypted vault. Customers must reconnect their Pages to issue fresh Page tokens. Never copy old plaintext tokens into the new vault, logs, chat, tickets or unencrypted backups. If the table definition is not clearly the legacy version, stop and review the schema before taking action.
 
 ## Current launch limitations
 
