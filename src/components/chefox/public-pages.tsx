@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, Mail, ShieldCheck, Globe, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { SiteShell, PageTitle } from "./site-shell";
 import { FeatureGrid } from "./features";
 import { bdt, monthlyEquivalent, planCatalog } from "@/lib/chefox/plans";
+import { apiRequest } from "@/lib/chefox/api";
 export function FeaturesPage() {
   return (
     <SiteShell>
@@ -182,64 +183,55 @@ export function AboutPage() {
   );
 }
 export function ContactPage() {
+  const [form, setForm] = useState({ name:"", email:"", category:"general", subject:"", message:"" });
+  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSending(true);
+    setError("");
+    try {
+      await apiRequest("/api/support", { method: "POST", body: JSON.stringify(form) });
+      setSent(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save your support request.");
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <SiteShell>
-      <PageTitle
-        kicker="Let’s connect"
-        title="Good conversations start here."
-        description="Questions, ideas, or a business ready for its next chapter?"
-      />
-      <form
-        className="form-panel"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setSent(true);
-        }}
-      >
+      <PageTitle kicker="Let’s connect" title="Good conversations start here." description="Questions, billing issues, technical problems or an account deletion request? Send a message to the Chefox team." />
+      <form className="form-panel" onSubmit={(event) => void submit(event)}>
         {sent ? (
           <div role="status" className="text-center py-8">
             <Mail className="mx-auto text-primary w-9 h-9 mb-5" />
-            <h2 className="text-xl font-bold">Demo message received</h2>
-            <p className="text-muted-foreground text-sm mt-4">
-              This preview doesn’t send emails or store your message.
-            </p>
-            <Button className="mt-6" variant="outline" onClick={() => setSent(false)}>
-              Back to form
-            </Button>
+            <h2 className="text-xl font-bold">Your request has been saved</h2>
+            <p className="text-muted-foreground text-sm mt-4">Chefox support can review it in the admin operations dashboard. Replies are not automatically emailed yet, so keep an eye on the email address you provided.</p>
+            <Button className="mt-6" variant="outline" onClick={() => { setSent(false); setForm({ name:"", email:"", category:"general", subject:"", message:"" }); }}>Send another request</Button>
           </div>
         ) : (
           <>
-            <div className="demo-notice mb-6">
-              Demo contact form — use fictional details. No message is sent or saved.
-            </div>
-            <label className="form-label" htmlFor="contact-name">
-              Name
-            </label>
-            <Input id="contact-name" required placeholder="Alex Morgan" className="mb-5" />
-            <label className="form-label" htmlFor="contact-email">
-              Email
-            </label>
-            <Input
-              id="contact-email"
-              type="email"
-              required
-              placeholder="alex@example.com"
-              className="mb-5"
-            />
-            <label className="form-label" htmlFor="contact-message">
-              Message
-            </label>
-            <textarea
-              id="contact-message"
-              required
-              rows={4}
-              className="w-full bg-background border rounded-md p-3 text-sm mb-5"
-              placeholder="Tell us what’s on your mind…"
-            />
-            <Button type="submit" className="w-full">
-              Preview message <ArrowRight />
-            </Button>
+            <label className="form-label" htmlFor="contact-name">Name</label>
+            <Input id="contact-name" required minLength={2} maxLength={120} value={form.name} onChange={(event) => setForm({ ...form,name:event.target.value })} className="mb-5" placeholder="Your name" />
+            <label className="form-label" htmlFor="contact-email">Email</label>
+            <Input id="contact-email" type="email" required maxLength={254} value={form.email} onChange={(event) => setForm({ ...form,email:event.target.value })} className="mb-5" placeholder="you@example.com" />
+            <label className="form-label" htmlFor="contact-category">What do you need help with?</label>
+            <select id="contact-category" className="w-full bg-background border rounded-md h-11 px-3 mb-5" value={form.category} onChange={(event) => setForm({ ...form,category:event.target.value })}>
+              <option value="general">General question</option>
+              <option value="billing">Billing or payment</option>
+              <option value="technical">Technical support</option>
+              <option value="account_deletion">Account deletion request</option>
+            </select>
+            <label className="form-label" htmlFor="contact-subject">Subject</label>
+            <Input id="contact-subject" required minLength={3} maxLength={160} value={form.subject} onChange={(event) => setForm({ ...form,subject:event.target.value })} className="mb-5" placeholder="How can we help?" />
+            <label className="form-label" htmlFor="contact-message">Message</label>
+            <textarea id="contact-message" required minLength={10} maxLength={5000} rows={5} className="w-full bg-background border rounded-md p-3 mb-5" value={form.message} onChange={(event) => setForm({ ...form,message:event.target.value })} placeholder="Write your message..." />
+            {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+            <Button type="submit" disabled={sending}>{sending ? "Sending…" : "Send request"}</Button>
           </>
         )}
       </form>
