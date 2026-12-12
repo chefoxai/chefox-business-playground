@@ -273,3 +273,68 @@ export function LiveOrdersPage() {
     </>
   );
 }
+
+export function LiveOverviewPage() {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiRequest<{ orders: Order[] }>("/api/orders"),
+      apiRequest<{ products: Product[] }>("/api/products"),
+    ]).then(([orderResult, productResult]) => {
+      if (!active) return;
+      setOrders(orderResult.orders);
+      setProducts(productResult.products);
+    }).catch((caught) => {
+      if (active) setError(caught instanceof Error ? caught.message : "Could not load your workspace.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const pending = orders.filter((order) => order.status === "Pending" || order.status === "Processing").length;
+  const delivered = orders.filter((order) => order.status === "Delivered").length;
+  const grossOrderValue = orders.filter((order) => order.status !== "Cancelled").reduce((sum, order) => sum + Number(order.total), 0);
+  const deliveredValue = orders.filter((order) => order.status === "Delivered").reduce((sum, order) => sum + Number(order.total), 0);
+  const lowStock = products.filter((product) => product.stock <= 5).length;
+  const metrics = [
+    { label: "Total orders", value: orders.length.toLocaleString("en-BD") },
+    { label: "Gross order value", value: money(grossOrderValue) },
+    { label: "Delivered orders", value: delivered.toLocaleString("en-BD") },
+    { label: "Delivered value", value: money(deliveredValue) },
+    { label: "Pending / processing", value: pending.toLocaleString("en-BD") },
+    { label: "Products in catalog", value: products.length.toLocaleString("en-BD") },
+    { label: "Low-stock products", value: lowStock.toLocaleString("en-BD") },
+  ];
+
+  return (
+    <>
+      <PageTitle title="Your business overview" description="Live totals from your saved orders and product catalog." />
+      {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+      {loading ? <p className="text-sm text-muted-foreground">Loading your business data…</p> : (
+        <>
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-6">
+            {metrics.map((metric) => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}</div><div className="metric-value">{metric.value}</div></div>)}
+          </div>
+          <div className="chart-panel !p-0">
+            <div className="chart-title !mb-0 p-5"><h2>Recent orders</h2><Button asChild variant="link" size="sm"><Link to="/dashboard/orders">View all orders <ShoppingCart className="w-4 h-4" /></Link></Button></div>
+            {orders.length === 0 ? <p className="p-5 text-sm text-muted-foreground">No orders yet. Add products and create your first order.</p> : (
+              <div className="table-scroll"><table className="data-table"><thead><tr><th>ORDER</th><th>CUSTOMER</th><th>TOTAL</th><th>STATUS</th></tr></thead><tbody>
+                {orders.slice(0, 6).map((order) => <tr key={order.id}><td className="text-primary">#{order.order_number}</td><td>{order.customer_name}</td><td className="font-semibold">{money(order.total)}</td><td><span className="status">{order.status}</span></td></tr>)}
+              </tbody></table></div>
+            )}
+          </div>
+          <div className="chart-panel mt-6">
+            <div className="chart-title"><h2>Inventory watch</h2><Button asChild variant="link" size="sm"><Link to="/dashboard/products">Manage products</Link></Button></div>
+            {products.length === 0 ? <p className="text-sm text-muted-foreground">Your product catalog is empty.</p> : products.slice(0, 5).map((product) => <div key={product.id} className="flex items-center justify-between gap-3 py-3 border-b last:border-0"><div><p className="text-sm font-semibold">{product.name}</p><p className="text-xs text-muted-foreground">{money(product.price)}</p></div><span className={product.stock <= 5 ? "status Cancelled" : "status"}>{product.stock} in stock</span></div>)}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
