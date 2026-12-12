@@ -321,6 +321,36 @@ async function verifyCustomerWorkflows() {
   const retriedStatus = await pool.query("SELECT status FROM chefox.facebook_message_events WHERE message_id=$1", ['ci-quota-'+unique]);
   if (retriedStatus.rows[0]?.status !== 'forwarded') throw new Error('Retried Messenger event was not marked forwarded');
 
+  // Concurrent Meta deliveries must reserve the last monthly AI slot only once.
+  await pool.query("DELETE FROM chefox.ai_usage_events WHERE user_id=$1", [signup.data.user.id]);
+  await pool.query("UPDATE chefox.plans SET monthly_ai_messages=1 WHERE slug='starter'");
+  const concurrentWebhookIds = ['ci-concurrent-a-'+unique,'ci-concurrent-b-'+unique];
+  const concurrentWebhookResponses = await Promise.all(concurrentWebhookIds.map(async (messageId) => {
+    const payload = JSON.stringify({
+      object: 'page',
+      entry: [{ id: '123456789012345', messaging: [{ sender: { id: '1234567890' }, message: { mid: messageId, text: 'Do you have this item?' }, timestamp: Date.now() }] }],
+    });
+    const signature = 'sha256=' + createHmac('sha256','ci-test-meta-app-secret').update(payload).digest('hex');
+    return fetch('http://127.0.0.1:3001/api/public/facebook/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature },
+      body: payload,
+    });
+  }));
+  if (concurrentWebhookResponses.some((response) => response.status !== 200)) {
+    throw new Error('Concurrent Meta webhook delivery did not receive an acknowledgement');
+  }
+  const concurrentWebhookEvents = await pool.query(
+    "SELECT status FROM chefox.facebook_message_events WHERE message_id=ANY($1::text[]) ORDER BY status",
+    [concurrentWebhookIds],
+  );
+  if (concurrentWebhookEvents.rows.filter((row) => row.status === 'forwarded').length !== 1 ||
+      concurrentWebhookEvents.rows.filter((row) => row.status === 'pending').length !== 1 ||
+      fakeN8nRequests !== 2) {
+    throw new Error('Concurrent Meta deliveries exceeded the monthly AI quota: ' + JSON.stringify(concurrentWebhookEvents.rows));
+  }
+  await pool.query("UPDATE chefox.plans SET monthly_ai_messages=1000 WHERE slug='starter'");
+
   const adminSignup = await apiRequest('/api/auth/signup', {
     method: 'POST',
     body: {
