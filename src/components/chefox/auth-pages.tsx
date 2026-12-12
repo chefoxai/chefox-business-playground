@@ -58,7 +58,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
         </>}
         {!signup && <><label className="form-label" htmlFor="identifier">Username or email</label><Input id="identifier" name="identifier" autoComplete="username" required className="mb-4" /></>}
         <label className="form-label" htmlFor="password">Password</label><Input id="password" name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={8} className="mb-4" />
-        {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
+        {error && <p role="alert" className="text-destructive text-xs mb-4">{error}{!signup && error.toLowerCase().includes("verify your email") && <> <Link to="/verify-email" className="underline">Resend verification email</Link></>}</p>}
         <Button type="submit" className="w-full h-11" disabled={pending || loading}>{pending ? "Please wait…" : signup ? "Create account" : "Log in"}<ArrowRight /></Button>
         {!signup && <Link to="/forgot-password" className="block text-center text-xs text-primary mt-4">Forgot password?</Link>}
       </form>}
