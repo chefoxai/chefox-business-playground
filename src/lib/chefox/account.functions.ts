@@ -8,7 +8,7 @@ export async function signInWithIdentifier({ data }: { data: { identifier: strin
   return apiRequest<{ user: any }>("/api/auth/login", { method: "POST", body: JSON.stringify(data) });
 }
 export async function signUpAccount(data: { fullName: string; username: string; email: string; password: string }) {
-  return apiRequest<{ user: any }>("/api/auth/signup", { method: "POST", body: JSON.stringify(data) });
+  return apiRequest<{ verificationRequired: boolean; email: string; message: string }>("/api/auth/signup", { method: "POST", body: JSON.stringify(data) });
 }
 export async function getAdminOverview() { return apiRequest<any>("/api/admin/overview", {}, true); }
 export async function reviewSubscription({ data }: { data: { id: string; status: "active" | "rejected"; adminNote?: string } }) {
