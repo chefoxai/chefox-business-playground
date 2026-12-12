@@ -175,6 +175,37 @@ async function verifyCustomerWorkflows() {
     "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status,current_period_start,current_period_end) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'active',now(),now()+interval '1 month')",
     [signup.data.user.id,starterPlan.rows[0].id,'CI-'+unique],
   );
+  const adminSignup = await apiRequest('/api/auth/signup', {
+    method: 'POST',
+    body: {
+      fullName: 'CI Admin',
+      username: `admin_${unique}`,
+      email: `admin-${unique}@example.test`,
+      password: 'ci-test-password-123',
+    },
+  });
+  if (adminSignup.response.status !== 201) throw new Error('CI admin signup failed');
+  await pool.query("UPDATE chefox.users SET role='admin' WHERE id=$1", [adminSignup.data.user.id]);
+  const adminCookie = adminSignup.response.headers.get('set-cookie')?.split(';', 1)[0];
+  const growthPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='growth' LIMIT 1");
+  const pendingRenewal = await pool.query(
+    "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status) VALUES($1,$2,'yearly',9590,'bkash','01712345678',$3,'pending_review') RETURNING id",
+    [signup.data.user.id,growthPlan.rows[0].id,'CI-RENEW-'+unique],
+  );
+  const approval = await apiRequest('/api/admin/subscriptions/' + pendingRenewal.rows[0].id, {
+    method: 'PATCH',
+    cookie: adminCookie,
+    body: { status: 'active', adminNote: 'CI approved' },
+  });
+  if (approval.response.status !== 200) throw new Error('Admin subscription approval failed: ' + JSON.stringify(approval.data));
+  const periods = await pool.query(
+    "SELECT status,current_period_start,current_period_end,approved_by FROM chefox.subscriptions WHERE user_id=$1 ORDER BY created_at",
+    [signup.data.user.id],
+  );
+  if (periods.rows[0].status !== 'expired' || periods.rows[1].status !== 'active' || !periods.rows[1].current_period_end || periods.rows[1].approved_by !== adminSignup.data.user.id) {
+    throw new Error('Subscription renewal did not expire the old package and activate the new billing period');
+  }
+
   const pageResult = await pool.query(
     "INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,status,webhook_subscribed) VALUES($1,$2,$3,'automation_active',true) RETURNING id",
     [signup.data.user.id, '123456789012345', 'CI Test Page'],
