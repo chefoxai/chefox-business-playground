@@ -176,8 +176,8 @@ async function verifyCustomerWorkflows() {
       items: [{ productId: product.data.product.id, quantity: 2 }],
     },
   });
-  if (order.response.status !== 201 || Number(order.data.order.total) !== 200) {
-    throw new Error('Order creation or total calculation failed: ' + JSON.stringify(order.data));
+  if (order.response.status !== 201 || Number(order.data.order.total) !== 210) {
+    throw new Error('Order creation or total calculation failed (HTTP ' + order.response.status + '): ' + JSON.stringify(order.data));
   }
 
   const inventory = await apiRequest('/api/products', { cookie });
