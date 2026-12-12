@@ -163,12 +163,16 @@ export function AccountPage() {
             <label className="form-label" htmlFor="billingCycle">Billing</label>
             <select id="billingCycle" name="billingCycle" className="field-select w-full mb-4"><option value="monthly">Monthly</option><option value="yearly">Yearly — save 20%</option></select>
             <label className="form-label" htmlFor="paymentMethod">Payment method</label>
-            <select id="paymentMethod" name="paymentMethod" className="field-select w-full mb-4"><option value="bkash">bKash</option><option value="nagad">Nagad</option></select>
+            <select id="paymentMethod" name="paymentMethod" className="field-select w-full mb-4" required>
+              {data.paymentNumbers?.bkash && <option value="bkash">bKash</option>}
+              {data.paymentNumbers?.nagad && <option value="nagad">Nagad</option>}
+              {!data.paymentNumbers?.bkash && !data.paymentNumbers?.nagad && <option value="">No payment method configured</option>}
+            </select>
             <label className="form-label" htmlFor="senderNumber">Your bKash/Nagad number</label>
             <Input id="senderNumber" name="senderNumber" inputMode="numeric" placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}" required className="mb-4" />
             <label className="form-label" htmlFor="transactionId">Transaction ID</label>
             <Input id="transactionId" name="transactionId" minLength={4} maxLength={40} required className="mb-5" />
-            <Button type="submit" disabled={pending}>Submit payment for review <ArrowRight /></Button>
+            <Button type="submit" disabled={pending || (!data.paymentNumbers?.bkash && !data.paymentNumbers?.nagad)}>Submit payment for review <ArrowRight /></Button>
           </form>
 
           <div className="chart-panel">
