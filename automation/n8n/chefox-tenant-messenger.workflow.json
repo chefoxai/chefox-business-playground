@@ -1,0 +1,130 @@
+{
+  "name": "Chefox AI - Tenant Messenger Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chefox-tenant-messenger",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1001",
+      "name": "Tenant Messenger Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [240, 300],
+      "webhookId": "chefox-tenant-messenger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:3001/internal/tenant/products",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-chefox-internal-key",
+              "value": "REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { userId: $node['Tenant Messenger Webhook'].json.body.userId } }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1002",
+      "name": "Get Customer Products",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $node['Tenant Messenger Webhook'].json.body || {};\nconst products = $input.first().json.products || [];\nconst catalog = products.map((p) => ({ name: p.name, category: p.category, price: p.price, stock: p.stock, sku: p.sku })).filter((p) => p.stock > 0);\nconst prompt = [\n  'You are the polite Bengali-first Messenger sales assistant for this specific ecommerce business.',\n  'Reply in the same language as the customer. Be concise, helpful, and honest.',\n  'Only recommend products listed below. Never invent prices, stock, delivery promises, discounts, or policies.',\n  'If an item is out of stock or not listed, say so clearly. Ask one short question when details are missing.',\n  'Do not claim an order has been placed; this workflow only answers product questions.',\n  'Customer message: ' + String(event.text || ''),\n  'Available products: ' + JSON.stringify(catalog),\n].join('\\n');\nreturn [{ json: { ...event, prompt } }];"
+      },
+      "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1003",
+      "name": "Build AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/REPLACE_WITH_SUPPORTED_GEMINI_MODEL:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "REPLACE_WITH_GEMINI_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { contents: [{ parts: [{ text: $json.prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 300 } } }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1004",
+      "name": "Generate AI Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:3001/internal/tenant/send-message",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-chefox-internal-key",
+              "value": "REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { pageRecordId: $node['Build AI Prompt'].json.pageRecordId, senderId: $node['Build AI Prompt'].json.senderId, text: ($json.candidates?.[0]?.content?.parts || []).map((part) => part.text || '').join('').trim() || 'Thank you for your message. Our team will get back to you shortly.' } }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1005",
+      "name": "Send Messenger Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 300]
+    }
+  ],
+  "connections": {
+    "Tenant Messenger Webhook": {
+      "main": [[{ "node": "Get Customer Products", "type": "main", "index": 0 }]]
+    },
+    "Get Customer Products": {
+      "main": [[{ "node": "Build AI Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build AI Prompt": {
+      "main": [[{ "node": "Generate AI Reply", "type": "main", "index": 0 }]]
+    },
+    "Generate AI Reply": {
+      "main": [[{ "node": "Send Messenger Reply", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b10ff",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
