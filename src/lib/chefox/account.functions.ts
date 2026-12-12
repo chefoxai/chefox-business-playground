@@ -18,5 +18,5 @@ export async function updatePageAutomation({ data }: { data: { id: string; statu
   return apiRequest("/api/admin/pages/" + encodeURIComponent(data.id), { method: "PATCH", body: JSON.stringify(data) }, true);
 }
 export async function startFacebookConnection(): Promise<{ url: string }> {
-  throw new Error("Facebook OAuth is not enabled yet. It will be connected after the secure Meta OAuth callback is configured.");
+  return apiRequest<{ url: string }>("/api/facebook/connect", { method: "POST" }, true);
 }
