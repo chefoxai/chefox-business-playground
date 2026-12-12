@@ -668,7 +668,7 @@ app.patch("/api/admin/subscriptions/:id", auth, admin, async (req, res) => {
   if (String(adminNote).length > 300) return fail(res, 400, "Admin note is too long");
   try {
     const { rowCount } = await pool.query(
-      "UPDATE chefox.subscriptions SET status=$1,admin_note=$2,reviewed_at=now(),current_period_start=CASE WHEN $1='active' THEN now() ELSE current_period_start END,current_period_end=CASE WHEN $1='active' THEN now()+CASE WHEN billing_cycle='yearly' THEN interval '1 year' ELSE interval '1 month' END ELSE current_period_end END,approved_by=CASE WHEN $1='active' THEN $4 ELSE approved_by END WHERE id=$3",
+      "WITH target AS MATERIALIZED (SELECT s.user_id FROM chefox.subscriptions s JOIN chefox.users u ON u.id=s.user_id WHERE s.id=$3 FOR UPDATE OF s,u), expired AS (UPDATE chefox.subscriptions SET status='expired' WHERE user_id=(SELECT user_id FROM target) AND status='active' AND id<>$3 AND $1='active') UPDATE chefox.subscriptions s SET status=$1,admin_note=$2,reviewed_at=now(),current_period_start=CASE WHEN $1='active' THEN now() ELSE s.current_period_start END,current_period_end=CASE WHEN $1='active' THEN now()+CASE WHEN s.billing_cycle='yearly' THEN interval '1 year' ELSE interval '1 month' END ELSE s.current_period_end END,approved_by=CASE WHEN $1='active' THEN $4 ELSE s.approved_by END FROM target WHERE s.id=$3",
       [status, String(adminNote).trim() || null, req.params.id, req.user.sub],
     );
     if (!rowCount) return fail(res, 404, "Subscription not found");
