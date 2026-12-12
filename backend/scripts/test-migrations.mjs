@@ -555,11 +555,23 @@ async function verifyCustomerWorkflows() {
   if (!resetLink) throw new Error('Password reset email did not contain a reset link');
   const resetToken = new URL(resetLink).searchParams.get('token');
   if (!resetToken) throw new Error('Password reset token was missing from the email link');
+  const unknownForgot = await apiRequest('/api/auth/forgot-password', {
+    method: 'POST',
+    body: { email: 'not-registered@example.test' },
+  });
+  if (unknownForgot.response.status !== forgot.response.status || sentEmails.length !== 0) {
+    throw new Error('Password recovery reveals whether an email address is registered');
+  }
   const reset = await apiRequest('/api/auth/reset-password', {
     method: 'POST',
     body: { token: resetToken, password: 'ci-new-password-456' },
   });
   if (reset.response.status !== 200) throw new Error('Password reset failed: ' + JSON.stringify(reset.data));
+  const reusedReset = await apiRequest('/api/auth/reset-password', {
+    method: 'POST',
+    body: { token: resetToken, password: 'ci-reused-password-789' },
+  });
+  if (reusedReset.response.status !== 400) throw new Error('Password reset token was reusable');
   const revokedSession = await apiRequest('/api/auth/me', { cookie: oldRecoveryCookie });
   if (revokedSession.response.status !== 401) throw new Error('Password reset did not revoke existing sessions');
   const newLogin = await apiRequest('/api/auth/login', {
