@@ -710,7 +710,8 @@ app.post("/api/orders", auth, async (req, res) => {
   const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
   const channel = String(req.body?.channel || "manual");
   const notes = String(req.body?.notes || "").trim().slice(0, 1000) || null;
-  const deliveryFee = Number(req.body?.deliveryFee ?? 0);
+  // Delivery fees stay at zero until the merchant configures a delivery policy.
+  const deliveryFee = 0;
   const rawItems = req.body?.items;
   if (customerName.length < 1 || customerName.length > 120) return fail(res, 400, "Enter the customer name");
   if (!/^01[3-9][0-9]{8}$/.test(customerPhone)) return fail(res, 400, "Enter a valid Bangladesh mobile number");
