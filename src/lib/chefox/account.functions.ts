@@ -28,3 +28,16 @@ export async function disconnectFacebookPage(pageId: string) {
 export async function retryFacebookPageWebhook(pageId: string) {
   return apiRequest<{ success: boolean }>("/api/facebook/pages/" + encodeURIComponent(pageId) + "/resubscribe", { method: "POST" }, true);
 }
+
+export async function requestPasswordReset(email: string) {
+  return apiRequest<{ success: boolean; message: string }>("/api/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+export async function resetPassword(token: string, password: string) {
+  return apiRequest<{ success: boolean; message: string }>("/api/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+}
