@@ -83,6 +83,19 @@ if production:
         errors.append("CORS_ORIGINS must include the exact production frontend origins.")
     if not re.search(r"@chefoxai\.com[>\s]*$", values.get("EMAIL_FROM", "")):
         errors.append("EMAIL_FROM must use a verified @chefoxai.com sender.")
+    if not values.get("RESEND_API_KEY", "").startswith("re_") or len(values.get("RESEND_API_KEY", "")) < 20:
+        errors.append("RESEND_API_KEY must be a valid-looking private Resend key.")
+    if not values.get("FACEBOOK_APP_ID", "").isdigit():
+        errors.append("FACEBOOK_APP_ID must be the numeric ID of the Chefox Meta app.")
+    if len(values.get("FACEBOOK_VERIFY_TOKEN", "")) < 24:
+        errors.append("FACEBOOK_VERIFY_TOKEN must contain at least 24 characters.")
+    if len(values.get("CLOUDFLARE_TUNNEL_TOKEN", "")) < 40:
+        errors.append("CLOUDFLARE_TUNNEL_TOKEN does not look like a complete tunnel token.")
+    if set(values.get("CORS_ORIGINS", "").split(",")) != {"https://chefoxai.com", "https://www.chefoxai.com"}:
+        errors.append("CORS_ORIGINS must contain only the apex and www production frontend origins.")
+    payment_values = {values.get("PAYMENT_BKASH_NUMBER", "").strip(), values.get("PAYMENT_NAGAD_NUMBER", "").strip()}
+    if payment_values.intersection({"01700000000", "01800000000"}):
+        errors.append("Replace the sample CI payment numbers with your real merchant payment destinations.")
     if not (usable("PAYMENT_BKASH_NUMBER") or usable("PAYMENT_NAGAD_NUMBER")):
         errors.append("Configure at least one real merchant payment destination before accepting subscriptions.")
 else:
