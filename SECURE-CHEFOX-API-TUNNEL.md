@@ -77,8 +77,8 @@ Use the same `FACEBOOK_VERIFY_TOKEN`, subscribe the Page object to `messages`, a
 
 1. The API defaults to the private Docker URL `http://n8n:5678/webhook/chefox-tenant-messenger`; keep `N8N_TENANT_WEBHOOK_URL` private.
 2. In the private n8n editor, import `automation/n8n/chefox-tenant-messenger.workflow.json`.
-3. Replace the internal API secret placeholder in the workflow's internal HTTP Request nodes with the exact same random value as `N8N_TENANT_WEBHOOK_SECRET` in the API `.env`.
-4. In the Gemini node, select a currently supported Gemini model and provide the API key. Do not commit the real key or save it in the workflow JSON.
+3. Create an n8n **Header Auth** credential named `Chefox Internal API` with header `x-chefox-internal-key` and the exact value of `N8N_TENANT_WEBHOOK_SECRET`; select it on all five internal API HTTP Request nodes.
+4. Create another Header Auth credential named `Gemini API` with header `x-goog-api-key` and your Gemini API key; select it on `Generate Structured AI Reply`. Choose a currently supported Gemini model. n8n stores these credentials encrypted; do not paste real keys into workflow JSON or Git.
 5. Test the workflow with a test Page and a test customer before activating it.
 
 The shared workflow handles text-based product questions and multi-turn order collection for Business and Premium packages. Starter supports product replies but not AI order creation. Orders are created transactionally, delivery pricing is calculated from merchant settings, and a Meta message ID prevents duplicate orders on webhook retry. Failed/pending events can be retried from Messenger activity. Attachments, voice/image understanding, courier booking and automated return processing are not included.
