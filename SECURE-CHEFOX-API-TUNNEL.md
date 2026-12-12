@@ -52,6 +52,31 @@ COOKIE_SECURE=true
 
 Do not use `*`. The API trusts one reverse-proxy hop; Nginx forwards Cloudflare's visitor IP for per-IP signup/login throttles. Those counters are in-process and appropriate only for the current single API instance; move them to a shared store before running multiple API replicas.
 
+## Meta Facebook Page connection
+
+The API now includes a customer-authorized Facebook OAuth callback, AES-256-GCM encrypted Page-token storage, Page webhook subscription, and signed Messenger webhook verification.
+
+Configure these private values in the existing local `.env` (never commit or paste the secrets):
+
+- `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET`: from the Meta app used by Chefox.
+- `FACEBOOK_REDIRECT_URI=https://api.chefoxai.com/api/public/facebook/callback`: add this exact URL to the Meta app's Valid OAuth Redirect URIs.
+- `FACEBOOK_VERIFY_TOKEN`: a long random value entered identically in Meta Webhooks.
+- `FACEBOOK_TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes) used for AES-256-GCM encryption.
+- `FACEBOOK_GRAPH_VERSION=v27.0`.
+- `FRONTEND_URL=https://chefoxai.com`.
+
+In the Meta app, request the required Page permissions (`pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, and `pages_messaging`) and complete App Review / Advanced Access before allowing customers outside the app's roles to connect.
+
+Set the Page Webhooks callback URL to:
+
+`https://api.chefoxai.com/api/public/facebook/webhook`
+
+Use the same `FACEBOOK_VERIFY_TOKEN`, subscribe the Page object to the `messages` field, and ensure the app is subscribed to each connected Page. The API verifies `X-Hub-Signature-256` using the Meta App Secret before forwarding message events.
+
+Page tokens are stored only as AES-256-GCM ciphertext, IV, and authentication tag in PostgreSQL. They are never returned to the browser or written to application logs. Back up the encryption key separately from the database; losing it makes stored Page tokens unrecoverable. Rotate the key only with a planned re-encryption procedure.
+
+The Messenger webhook forwards verified incoming text events to the internal n8n webhook URL configured by `N8N_TENANT_WEBHOOK_URL`, using `N8N_TENANT_WEBHOOK_SECRET`. The n8n tenant workflow must be imported/configured before automatic AI replies can work. The private API endpoints `/internal/tenant/products` and `/internal/tenant/send-message` are intentionally not routed by the public Nginx configuration.
+
 ## Point GitHub Pages at the API
 
 In GitHub repository settings, open **Secrets and variables → Actions → Variables** and create/update:
