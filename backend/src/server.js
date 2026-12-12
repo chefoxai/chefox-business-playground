@@ -415,6 +415,7 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
   const expected = createHmac("sha256", facebookAppSecret).update(req.rawBody).digest();
   const supplied = Buffer.from(suppliedHex, "hex");
   if (supplied.length !== expected.length || !timingSafeEqual(expected, supplied)) return fail(res, 401, "Invalid webhook signature");
+  await pool.query("DELETE FROM chefox.ai_usage_events WHERE counted_at < date_trunc('month',now())");
   const entries = Array.isArray(req.body?.entry) ? req.body.entry : [];
   for (const entry of entries) {
     const pageId = String(entry.id || "");
