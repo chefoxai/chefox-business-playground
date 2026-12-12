@@ -525,23 +525,26 @@ async function verifyCustomerWorkflows() {
     deliveryFee: 99999,
     items: [{ productId: product.data.product.id, quantity: 1 }],
   };
-  const savedPendingOrder = await apiRequest('/internal/tenant/conversation/save', {
+  const pendingOrderContext = {
+    customerName: messengerOrderPayload.customerName,
+    customerPhone: messengerOrderPayload.customerPhone,
+    deliveryAddress: messengerOrderPayload.deliveryAddress,
+    items: [{ ...messengerOrderPayload.items[0], unitPrice: Number(product.data.product.price) }],
+    subtotal: 100,
+    deliveryFee: 45,
+    total: 145,
+  };
+  const savePendingOrderContext = (pendingOrder) => apiRequest('/internal/tenant/conversation/save', {
     method: 'POST',
     internalKey,
     body: {
       userId: signup.data.user.id,
       pageRecordId,
       senderId: messengerOrderPayload.senderId,
-      context: {
-        pendingOrder: {
-          customerName: messengerOrderPayload.customerName,
-          customerPhone: messengerOrderPayload.customerPhone,
-          deliveryAddress: messengerOrderPayload.deliveryAddress,
-          items: messengerOrderPayload.items,
-        },
-      },
+      context: { pendingOrder },
     },
   });
+  const savedPendingOrder = await savePendingOrderContext(pendingOrderContext);
   if (savedPendingOrder.response.status !== 200) throw new Error('Pending Messenger order details could not be saved');
   const stockBeforeUnconfirmed = await pool.query("SELECT stock FROM chefox.products WHERE id=$1", [product.data.product.id]);
   const unconfirmedAttempt = await apiRequest('/internal/tenant/orders', {
@@ -553,6 +556,17 @@ async function verifyCustomerWorkflows() {
   if (unconfirmedAttempt.response.status !== 409 || stockAfterUnconfirmed.rows[0].stock !== stockBeforeUnconfirmed.rows[0].stock) {
     throw new Error('Messenger order was created or inventory changed without explicit customer confirmation');
   }
+  await savePendingOrderContext({ ...pendingOrderContext, subtotal: 999 });
+  const staleQuoteAttempt = await apiRequest('/internal/tenant/orders', {
+    method: 'POST',
+    internalKey,
+    body: { ...messengerOrderPayload, sourceMessageId: 'ci-stale-quote-'+unique },
+  });
+  const stockAfterStaleQuote = await pool.query("SELECT stock FROM chefox.products WHERE id=$1", [product.data.product.id]);
+  if (staleQuoteAttempt.response.status !== 409 || stockAfterStaleQuote.rows[0].stock !== stockBeforeUnconfirmed.rows[0].stock) {
+    throw new Error('Messenger order accepted a stale or incorrect quoted total');
+  }
+  await savePendingOrderContext(pendingOrderContext);
   // Simulate Meta/n8n retry overlap: both requests arrive before either
   // transaction has finished creating the order.
   const concurrentAttempts = await Promise.all([
