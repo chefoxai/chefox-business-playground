@@ -98,7 +98,7 @@ export function AccountPage() {
             <p className="text-xs text-muted-foreground mb-6">Pay with bKash or Nagad using the merchant number provided by Chefox AI, then submit your transaction details for review.</p>
             <label className="form-label" htmlFor="planId">Package</label>
             <select id="planId" name="planId" className="field-select w-full mb-4" required>
-              {data.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} — {bdt(plan.monthly_price_bdt)}/month · {plan.max_pages} Pages · {plan.max_products} products</option>)}
+              {data.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} — {bdt(plan.monthly_price_bdt)}/month · {plan.max_pages} Pages · {plan.max_products} products · {plan.monthly_ai_messages} AI messages/month</option>)}
             </select>
             <label className="form-label" htmlFor="billingCycle">Billing</label>
             <select id="billingCycle" name="billingCycle" className="field-select w-full mb-4"><option value="monthly">Monthly</option><option value="yearly">Yearly — save 20%</option></select>
