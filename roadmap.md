@@ -2,7 +2,7 @@
 
 ## Product implementation
 - [x] Branded public marketing website and responsive GitHub Pages build
-- [x] PostgreSQL-backed customer signup/login with HttpOnly cookie sessions
+- [x] PostgreSQL-backed customer signup/login with HttpOnly cookie sessions and recorded Terms/Privacy consent version
 - [x] Mandatory email verification, resend flow and Resend-based password recovery
 - [x] Single-use, expiring verification/reset tokens; session revocation on password reset and logout
 - [x] BDT Starter, Business and Premium packages with monthly/yearly periods
