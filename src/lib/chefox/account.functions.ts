@@ -48,3 +48,16 @@ export async function updateSupportRequest(id: string, status: "open" | "in_prog
     body: JSON.stringify({ status }),
   }, true);
 }
+
+export async function resendVerification(email: string) {
+  return apiRequest<{ success: boolean; message: string }>("/api/auth/resend-verification", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+export async function verifyEmail(token: string) {
+  return apiRequest<{ success: boolean; message: string }>("/api/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
