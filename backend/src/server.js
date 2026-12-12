@@ -909,16 +909,16 @@ app.post("/internal/tenant/orders", async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { rows: existingOrders } = await client.query("SELECT id,order_number,status,channel,total,created_at FROM chefox.orders WHERE user_id=$1 AND source_message_id=$2 LIMIT 1", [userId,sourceMessageId]);
-    if (existingOrders[0]) {
-      await client.query("COMMIT");
-      return res.status(200).json({ order: existingOrders[0], duplicate: true });
-    }
     const { rows: pageRows } = await client.query("SELECT id FROM chefox.facebook_pages WHERE id=$1 AND user_id=$2 AND status IN ('connected','automation_active') AND webhook_subscribed=true FOR UPDATE", [pageRecordId,userId]);
     const { rows: activeSubscriptions } = await client.query("SELECT p.slug FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1", [userId]);
     if (!activeSubscriptions[0]) { await client.query("ROLLBACK"); return fail(res, 403, "Customer subscription is not active"); }
     if (activeSubscriptions[0].slug === "starter") { await client.query("ROLLBACK"); return fail(res, 403, "Messenger order automation requires the Business or Premium package"); }
     if (!pageRows[0]) { await client.query("ROLLBACK"); return fail(res, 404, "Connected Facebook Page not found"); }
+    const { rows: existingOrders } = await client.query("SELECT id,order_number,status,channel,total,created_at FROM chefox.orders WHERE user_id=$1 AND source_message_id=$2 LIMIT 1", [userId,sourceMessageId]);
+    if (existingOrders[0]) {
+      await client.query("COMMIT");
+      return res.status(200).json({ order: existingOrders[0], duplicate: true });
+    }
     const productIds = [...quantities.keys()];
     const { rows: catalog } = await client.query("SELECT id,name,sku,price,cost_price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE", [userId,productIds]);
     if (catalog.length !== productIds.length) { await client.query("ROLLBACK"); return fail(res, 400, "One or more products are unavailable"); }
