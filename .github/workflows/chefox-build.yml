@@ -42,6 +42,9 @@ jobs:
       N8N_TENANT_WEBHOOK_URL: http://127.0.0.1:9999/webhook/tenant-test
       FACEBOOK_APP_SECRET: ci-test-meta-app-secret
       FACEBOOK_VERIFY_TOKEN: ci-test-verify-token
+      RESEND_API_KEY: ci-only-resend-key
+      EMAIL_FROM: "Chefox CI <no-reply@example.test>"
+      RESEND_API_BASE_URL: http://127.0.0.1:9998
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
