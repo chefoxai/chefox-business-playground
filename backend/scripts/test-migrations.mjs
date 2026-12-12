@@ -199,6 +199,29 @@ async function verifyCustomerWorkflows() {
   });
   if (forbiddenUpdate.response.status !== 404) throw new Error('Cross-customer product update was not blocked');
 
+  const pageResult = await pool.query(
+    "INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,status,webhook_subscribed) VALUES($1,$2,$3,'automation_active',true) RETURNING id",
+    [signup.data.user.id, '123456789012345', 'CI Test Page'],
+  );
+  const pageRecordId = pageResult.rows[0].id;
+  const internalKey = process.env.N8N_TENANT_WEBHOOK_SECRET;
+  if (!internalKey || internalKey.length < 32) throw new Error('CI internal webhook secret is not configured');
+
+  const starterOrderAttempt = await apiRequest('/internal/tenant/orders', {
+    method: 'POST',
+    internalKey,
+    body: {
+      userId: signup.data.user.id,
+      pageRecordId,
+      senderId: '1234567890',
+      customerName: 'Starter Buyer',
+      customerPhone: '01712345678',
+      deliveryAddress: '1 Starter Road, Dhaka',
+      items: [{ productId: product.data.product.id, quantity: 1 }],
+    },
+  });
+  if (starterOrderAttempt.response.status !== 403) throw new Error('Starter package was allowed to use Messenger order automation');
+
   const adminSignup = await apiRequest('/api/auth/signup', {
     method: 'POST',
     body: {
@@ -229,14 +252,6 @@ async function verifyCustomerWorkflows() {
   if (periods.rows[0].status !== 'expired' || periods.rows[1].status !== 'active' || !periods.rows[1].current_period_end || periods.rows[1].approved_by !== adminSignup.data.user.id) {
     throw new Error('Subscription renewal did not expire the old package and activate the new billing period');
   }
-
-  const pageResult = await pool.query(
-    "INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,status,webhook_subscribed) VALUES($1,$2,$3,'automation_active',true) RETURNING id",
-    [signup.data.user.id, '123456789012345', 'CI Test Page'],
-  );
-  const pageRecordId = pageResult.rows[0].id;
-  const internalKey = process.env.N8N_TENANT_WEBHOOK_SECRET;
-  if (!internalKey || internalKey.length < 32) throw new Error('CI internal webhook secret is not configured');
 
   const savedContext = await apiRequest('/internal/tenant/conversation/save', {
     method: 'POST',
