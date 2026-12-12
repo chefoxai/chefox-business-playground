@@ -73,6 +73,16 @@ Set the Page Webhooks callback URL to:
 
 Use the same `FACEBOOK_VERIFY_TOKEN`, subscribe the Page object to the `messages` field, and ensure the app is subscribed to each connected Page. The API verifies `X-Hub-Signature-256` using the Meta App Secret before forwarding message events.
 
+### Import the shared n8n tenant workflow
+
+1. Keep `N8N_TENANT_WEBHOOK_URL=http://n8n:5678/webhook/chefox-tenant-messenger` in the API container environment.
+2. In the private n8n editor, import `automation/n8n/chefox-tenant-messenger.workflow.json`.
+3. In both internal HTTP Request nodes, replace `REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET` with the exact same random secret as `N8N_TENANT_WEBHOOK_SECRET` in the API `.env`.
+4. In the Gemini node, select a currently supported Gemini model and provide the API key. Do not commit the real key or save it in the workflow JSON.
+5. Test the workflow with a test Page and a test customer before activating it.
+
+This first shared workflow handles product questions using each customer's own active catalog and sends replies through the server-side encrypted Page-token vault. It does not yet create orders from Messenger conversations, maintain multi-turn cart state, or handle attachments. Those are separate workflow features and must not be advertised as active until implemented and tested.
+
 Page tokens are stored only as AES-256-GCM ciphertext, IV, and authentication tag in PostgreSQL. They are never returned to the browser or written to application logs. Back up the encryption key separately from the database; losing it makes stored Page tokens unrecoverable. Rotate the key only with a planned re-encryption procedure.
 
 The Messenger webhook forwards verified incoming text events to the internal n8n webhook URL configured by `N8N_TENANT_WEBHOOK_URL`, using `N8N_TENANT_WEBHOOK_SECRET`. The n8n tenant workflow must be imported/configured before automatic AI replies can work. The private API endpoints `/internal/tenant/products` and `/internal/tenant/send-message` are intentionally not routed by the public Nginx configuration.
