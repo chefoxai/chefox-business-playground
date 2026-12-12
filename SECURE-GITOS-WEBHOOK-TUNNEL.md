@@ -4,7 +4,7 @@ This is an **additive Docker Compose overlay**. It does not change the existing 
 
 ## Security design
 
-- Cloudflare Tunnel connects to an internal Nginx proxy.
+- The existing Cloudflare Named Tunnel `chefox-production` connects to an internal Nginx proxy.
 - Nginx forwards only `GET` and `POST` requests for `/webhook/chefox-facebook-webhook` to the Compose service `n8n:5678`.
 - Every other path returns HTTP 404. The n8n editor, REST API, health endpoints, and other webhook paths are not exposed through this hostname.
 - The connector uses HTTP/2 over TCP rather than QUIC/UDP, which is useful on networks where UDP connectivity is unreliable.
@@ -23,15 +23,14 @@ If any check fails, stop and back up/repair the local Compose configuration befo
 
 ## Cloudflare setup
 
-1. In Cloudflare Zero Trust, create a **Named Tunnel** for this machine and copy its connector token. Keep the token private.
-2. Put the token in the local, git-ignored `.env` file as:
-   `CLOUDFLARE_TUNNEL_TOKEN=... `
-   Do not commit `.env`, paste the token into chat, or put it in frontend code.
-3. In the tunnel's Public Hostnames configuration, add:
+1. Reuse the existing **Named Tunnel** `chefox-production`; do not create another tunnel.
+2. Reveal/copy its connector token in Cloudflare and put it only in the local, git-ignored `.env` file as `CLOUDFLARE_TUNNEL_TOKEN=...`. Never paste the token into chat, commit `.env`, or put it in frontend code.
+3. In the existing tunnel's **Routes / Published application** section, add:
    - Hostname: `hooks.chefoxai.com`
    - Service type: HTTP
    - URL: `http://webhook-proxy:8080`
-4. Save the hostname route. Cloudflare normally creates the corresponding tunnel DNS record. Do not delete or replace the apex/www GitHub Pages records or any mail records.
+4. Save the hostname route only after the Docker overlay is ready to run. Cloudflare normally creates the corresponding tunnel DNS record. Do not delete or replace the apex/www GitHub Pages records or any mail records.
+5. Keep any existing routes on `chefox-production` unchanged.
 
 ## Start (from repository root)
 
@@ -41,7 +40,7 @@ First validate the combined configuration without starting containers:
 docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
 ```
 
-Only after the SQLite preflight above and the Cloudflare token/hostname route are complete:
+Only after the SQLite preflight above and the local tunnel token are configured:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.webhook.yml up -d webhook-proxy
