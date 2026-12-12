@@ -6,6 +6,8 @@ import {
   Outlet,
 } from "@tanstack/react-router";
 import { Toaster } from "@/components/ui/sonner";
+import { SessionProvider } from "@/components/chefox/session-provider";
+import { AuthPage, ForgotPasswordPage, ResetPasswordPage } from "@/components/chefox/auth-pages";
 
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as AboutRouteImport } from "./routes/about";
@@ -25,10 +27,12 @@ import { Route as DashboardProductsRouteImport } from "./routes/dashboard.produc
 import { Route as DashboardProfitRouteImport } from "./routes/dashboard.profit";
 import { Route as DashboardSettingsRouteImport } from "./routes/dashboard.settings";
 import { Route as DashboardSubscriptionRouteImport } from "./routes/dashboard.subscription";
+import { Route as AuthenticatedRouteImport } from "./routes/_authenticated/route";
+import { Route as AccountRouteImport } from "./routes/_authenticated/account";
+import { Route as AdminRouteImport } from "./routes/_authenticated/admin";
 
-// GitHub Pages is a client-only demo. It intentionally has its own root and route
-// tree so the export never imports TanStack Start's server runtime, auth middleware,
-// protected account routes, or server-only API callbacks.
+// GitHub Pages uses a client-only route tree, while customer authentication and
+// protected account data are handled by the separately hosted Chefox API.
 const StaticRootRoute = createRootRouteWithContext<{
   queryClient: QueryClient;
 }>()({
@@ -40,8 +44,10 @@ function StaticRoot() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
-      <Toaster />
+      <SessionProvider>
+        <Outlet />
+        <Toaster />
+      </SessionProvider>
     </QueryClientProvider>
   );
 }
@@ -150,39 +156,45 @@ const DashboardRouteWithChildren = DashboardRoute._addFileChildren({
   DashboardSubscriptionRoute,
 } as any);
 
-function StaticAccountNotice() {
-  return (
-    <main className="min-h-screen flex flex-col items-center justify-center gap-4 p-8 text-center">
-      <h1 className="text-2xl font-bold">Account access is not enabled in this demo</h1>
-      <p className="max-w-lg text-muted-foreground">
-        This public preview uses sample data only. Customer registration and login will be
-        available when the live Chefox AI service is connected.
-      </p>
-      <a className="text-primary underline" href={import.meta.env.BASE_URL}>Return to Chefox AI</a>
-    </main>
-  );
-}
-
 const LoginRoute = createRoute({
   getParentRoute: () => StaticRootRoute,
   path: "/login",
-  component: StaticAccountNotice,
+  component: () => <AuthPage />,
 });
 const SignupRoute = createRoute({
   getParentRoute: () => StaticRootRoute,
   path: "/signup",
-  component: StaticAccountNotice,
+  component: () => <AuthPage signup />,
 });
 const ForgotPasswordRoute = createRoute({
   getParentRoute: () => StaticRootRoute,
   path: "/forgot-password",
-  component: StaticAccountNotice,
+  component: ForgotPasswordPage,
 });
 const ResetPasswordRoute = createRoute({
   getParentRoute: () => StaticRootRoute,
   path: "/reset-password",
-  component: StaticAccountNotice,
+  component: ResetPasswordPage,
 });
+
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: "/_authenticated",
+  getParentRoute: () => StaticRootRoute,
+} as any);
+const AccountRoute = AccountRouteImport.update({
+  id: "/account",
+  path: "/account",
+  getParentRoute: () => AuthenticatedRoute,
+} as any);
+const AdminRoute = AdminRouteImport.update({
+  id: "/admin",
+  path: "/admin",
+  getParentRoute: () => AuthenticatedRoute,
+} as any);
+const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren({
+  AccountRoute,
+  AdminRoute,
+} as any);
 
 const staticRouteTree = StaticRootRoute._addFileChildren({
   IndexRoute,
@@ -198,6 +210,7 @@ const staticRouteTree = StaticRootRoute._addFileChildren({
   ResetPasswordRoute,
   SignupRoute,
   TermsRoute,
+  AuthenticatedRoute: AuthenticatedRouteWithChildren,
 } as any);
 
 export function getRouter() {
