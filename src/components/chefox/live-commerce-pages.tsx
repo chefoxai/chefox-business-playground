@@ -303,7 +303,7 @@ export function LiveOverviewPage() {
 
   const pending = orders.filter((order) => order.status === "Pending" || order.status === "Processing").length;
   const delivered = orders.filter((order) => order.status === "Delivered").length;
-  const grossOrderValue = orders.filter((order) => order.status !== "Cancelled").reduce((sum, order) => sum + Number(order.total), 0);
+  const grossOrderValue = orders.filter((order) => order.status !== "Cancelled" && order.status !== "Returned").reduce((sum, order) => sum + Number(order.total), 0);
   const deliveredValue = orders.filter((order) => order.status === "Delivered").reduce((sum, order) => sum + Number(order.total), 0);
   const lowStock = products.filter((product) => product.stock <= 5).length;
   const metrics = [
