@@ -66,19 +66,19 @@ async function waitForHealth(child, port, label) {
 }
 
 async function verifyMetaWebhook() {
-  const challengeResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook?hub.mode=subscribe&hub.verify_token=ci-test-verify-token&hub.challenge=challenge-123");
+  const challengeResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook?hub.mode=subscribe&hub.verify_token=ci-test-verify-token&hub.challenge=challenge-123`);
   if (challengeResponse.status !== 200 || await challengeResponse.text() !== "challenge-123") {
     throw new Error("Meta webhook challenge verification failed");
   }
   const payload = JSON.stringify({ object: "page", entry: [] });
   const signature = "sha256=" + createHmac("sha256", "ci-test-meta-app-secret").update(payload).digest("hex");
-  const validResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook", {
+  const validResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-hub-signature-256": signature },
     body: payload,
   });
   if (validResponse.status !== 200) throw new Error("Valid Meta webhook signature was rejected");
-  const invalidResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook", {
+  const invalidResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-hub-signature-256": "sha256=" + "0".repeat(64) },
     body: payload,
@@ -439,7 +439,7 @@ async function verifyCustomerWorkflows() {
     entry: [{ id: '123456789012345', messaging: [{ sender: { id: '1234567890' }, message: { mid: 'ci-quota-'+unique, text: 'Is this available?' }, timestamp: Date.now() }] }],
   });
   const quotaSignature = 'sha256=' + createHmac('sha256','ci-test-meta-app-secret').update(quotaPayload).digest('hex');
-  const quotaResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook', {
+  const quotaResponse = await fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': quotaSignature },
     body: quotaPayload,
@@ -467,7 +467,7 @@ async function verifyCustomerWorkflows() {
       entry: [{ id: '123456789012345', messaging: [{ sender: { id: '1234567890' }, message: { mid: messageId, text: 'Do you have this item?' }, timestamp: Date.now() }] }],
     });
     const signature = 'sha256=' + createHmac('sha256','ci-test-meta-app-secret').update(payload).digest('hex');
-    return fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook', {
+    return fetch(`http://127.0.0.1:${apiBasePort}/api/public/facebook/webhook`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature },
       body: payload,
