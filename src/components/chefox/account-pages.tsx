@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, Facebook, Package, ShieldCheck, UserRound } from "lucide-react";
@@ -36,6 +36,25 @@ export function AccountPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const activePackage = data.subscriptions.find((subscription) => subscription.status === "active" && (!subscription.current_period_end || new Date(subscription.current_period_end).getTime() > Date.now()));
+  useEffect(() => {
+    if (!search.facebook) return;
+    const messages: Record<string,string> = {
+      connected: "Facebook Page connection completed. Check each Page's webhook status below.",
+      page_limit_reached: "Your package Page limit was reached. Upgrade your package to connect more Pages.",
+      no_pages: "No Facebook Pages were available for this account.",
+      subscription_expired: "Your package is not active. Submit a payment and wait for admin approval before connecting a Page.",
+      invalid_state: "The Facebook connection expired. Please start the connection again.",
+      connection_failed: "Facebook connection could not be completed. Check the Meta app configuration and try again.",
+    };
+    const value = messages[search.facebook];
+    if (value) {
+      if (search.facebook === "connection_failed" || search.facebook === "invalid_state") setError(value);
+      else setMessage(value);
+      if (search.facebook === "connected") void queryClient.invalidateQueries({ queryKey: ["account-overview"] });
+    }
+  }, [search.facebook, queryClient]);
+
+
 
   async function purchase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
