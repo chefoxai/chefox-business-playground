@@ -71,10 +71,12 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - chefox_n8n_data:/home/node/.n8n
+      - n8n_data:/home/node/.n8n
     ports:
       - "127.0.0.1:5678:5678"
 
 volumes:
   chefox_postgres_data:
-  chefox_n8n_data:
+  n8n_data:
+    external: true
+    name: n8n_data
