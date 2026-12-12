@@ -668,8 +668,8 @@ app.patch("/api/admin/subscriptions/:id", auth, admin, async (req, res) => {
   if (String(adminNote).length > 300) return fail(res, 400, "Admin note is too long");
   try {
     const { rowCount } = await pool.query(
-      "UPDATE chefox.subscriptions SET status=$1,admin_note=$2,reviewed_at=now() WHERE id=$3",
-      [status, String(adminNote).trim() || null, req.params.id],
+      "UPDATE chefox.subscriptions SET status=$1,admin_note=$2,reviewed_at=now(),current_period_start=CASE WHEN $1='active' THEN now() ELSE current_period_start END,current_period_end=CASE WHEN $1='active' THEN now()+CASE WHEN billing_cycle='yearly' THEN interval '1 year' ELSE interval '1 month' END ELSE current_period_end END,approved_by=CASE WHEN $1='active' THEN $4 ELSE approved_by END WHERE id=$3",
+      [status, String(adminNote).trim() || null, req.params.id, req.user.sub],
     );
     if (!rowCount) return fail(res, 404, "Subscription not found");
     res.json({ success: true });
