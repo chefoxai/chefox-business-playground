@@ -365,7 +365,7 @@ app.post("/api/auth/resend-verification",
         await sendTransactionalEmail(
           rows[0].email,
           "Verify your Chefox AI email",
-          "<p>Hello " + String(rows[0].full_name).replace(/[&<>\\"]/g, "") + ",</p><p>Verify your email address to activate your account. This link expires in 24 hours and can only be used once.</p><p><a href=\\\"" + verifyUrl.toString() + "\\\">Verify email address</a></p>",
+          "<p>Hello " + String(rows[0].full_name).replace(/[&<>"]/g, "") + ",</p><p>Verify your email address to activate your account. This link expires in 24 hours and can only be used once.</p><p><a href=\"" + verifyUrl.toString() + "\">Verify email address</a></p>",
         );
       }
       res.json({ success: true, message: "If the account needs verification, a new link has been sent." });
