@@ -504,7 +504,7 @@ const currentDir = dirname(fileURLToPath(import.meta.url));
 async function runMigrations() {
   const migrationDir = resolve(currentDir, "../migrations");
   const migrationFiles = (await readdir(migrationDir))
-    .filter((name) => /^\\d+_[a-z0-9_-]+\\.sql$/.test(name))
+    .filter((name) => /^\d+_[a-z0-9_-]+\.sql$/.test(name))
     .sort();
   const client = await pool.connect();
   let lockAcquired = false;
@@ -521,7 +521,7 @@ async function runMigrations() {
     await client.query("COMMIT");
 
     for (const fileName of migrationFiles) {
-      const version = fileName.replace(/\\.sql$/, "");
+      const version = fileName.replace(/\.sql$/, "");
       const migrationSql = await readFile(resolve(migrationDir, fileName), "utf8");
       await client.query("BEGIN");
       try {
