@@ -709,7 +709,7 @@ app.post("/internal/tenant/send-message", async (req, res) => {
   const pageRecordId = String(req.body?.pageRecordId || "");
   const senderId = String(req.body?.senderId || "");
   const messageText = String(req.body?.text || "").trim();
-  if (!/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\\d{5,30}$/.test(senderId) || !messageText || messageText.length > 2000) {
+  if (!/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\d{5,30}$/.test(senderId) || !messageText || messageText.length > 2000) {
     return fail(res, 400, "Invalid Messenger reply");
   }
   try {
