@@ -7,7 +7,7 @@ The frontend is hosted on GitHub Pages. The Chefox API and PostgreSQL database r
 - PostgreSQL 16: Chefox SaaS data only; host binding is `127.0.0.1:5432`.
 - API: Node.js service on `127.0.0.1:3001`; health at `/health`; customer endpoints under `/api`.
 - n8n: local editor at `http://localhost:5678`; host binding is loopback only; existing SQLite volume is `n8n_data`.
-- `docker-compose.webhook.yml`: adds the Nginx `webhook-proxy` and the existing named Cloudflare Tunnel container. The tunnel sends both public hostnames to `http://webhook-proxy:8080`.
+- `docker-compose.webhook.yml`: adds the Nginx `webhook-proxy` and the existing named Cloudflare Tunnel container. The tunnel sends both public hostnames to `http://webhook-proxy:8080`. The proxy uses Docker DNS at request time so the GITOS webhook route can start independently of API health; n8n also remains independent of PostgreSQL because it uses its existing SQLite volume.
 - Nginx routes only the exact GITOS webhook path on `hooks.chefoxai.com`, and `/health` plus `/api/*` on `api.chefoxai.com`. It does not expose the n8n editor, PostgreSQL, Docker socket, or private `/internal/*` API routes.
 
 **Never** run `docker compose down -v`, delete Docker volumes, replace the n8n volume, or change n8n to PostgreSQL as part of the Chefox SaaS setup.
