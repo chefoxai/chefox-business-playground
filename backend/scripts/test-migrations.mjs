@@ -121,16 +121,57 @@ async function apiRequest(path, { method = 'GET', cookie, body, internalKey } = 
   return { response, data };
 }
 
+async function createVerifiedAccount(account) {
+  const signup = await apiRequest('/api/auth/signup', { method: 'POST', body: account });
+  if (signup.response.status !== 201 || signup.data.verificationRequired !== true) {
+    throw new Error('Customer signup did not require email verification: ' + JSON.stringify(signup.data));
+  }
+  const initialEmail = sentEmails.pop();
+  const initialLink = initialEmail?.html?.match(/href="([^"]+)"/)?.[1];
+  const initialToken = initialLink ? new URL(initialLink).searchParams.get('token') : null;
+  if (!initialToken) throw new Error('Signup verification email did not contain a token');
+  const blockedLogin = await apiRequest('/api/auth/login', {
+    method: 'POST',
+    body: { identifier: account.email, password: account.password },
+  });
+  if (blockedLogin.response.status !== 403) throw new Error('Unverified account was allowed to log in');
+  const resend = await apiRequest('/api/auth/resend-verification', {
+    method: 'POST',
+    body: { email: account.email },
+  });
+  if (resend.response.status !== 200 || sentEmails.length !== 1) throw new Error('Verification resend did not send a new link');
+  const resendEmail = sentEmails.pop();
+  const resendLink = resendEmail?.html?.match(/href="([^"]+)"/)?.[1];
+  const verificationToken = resendLink ? new URL(resendLink).searchParams.get('token') : null;
+  if (!verificationToken) throw new Error('Resent verification email did not contain a token');
+  const oldToken = await apiRequest('/api/auth/verify-email', { method: 'POST', body: { token: initialToken } });
+  if (oldToken.response.status !== 400) throw new Error('Resending verification did not invalidate the previous token');
+  const unknownResend = await apiRequest('/api/auth/resend-verification', {
+    method: 'POST',
+    body: { email: 'not-registered@example.test' },
+  });
+  if (unknownResend.response.status !== 200 || sentEmails.length !== 0) throw new Error('Verification resend revealed account existence');
+  const verified = await apiRequest('/api/auth/verify-email', { method: 'POST', body: { token: verificationToken } });
+  if (verified.response.status !== 200) throw new Error('Email verification failed: ' + JSON.stringify(verified.data));
+  const reused = await apiRequest('/api/auth/verify-email', { method: 'POST', body: { token: verificationToken } });
+  if (reused.response.status !== 400) throw new Error('Email verification token was reusable');
+  const login = await apiRequest('/api/auth/login', {
+    method: 'POST',
+    body: { identifier: account.email, password: account.password },
+  });
+  if (login.response.status !== 200) throw new Error('Verified account could not log in: ' + JSON.stringify(login.data));
+  const { rows } = await pool.query('SELECT id,full_name,username,email,role FROM chefox.users WHERE email=$1', [account.email]);
+  if (!rows[0]) throw new Error('Verified customer record was not found');
+  return { response: { status: 201, headers: login.response.headers }, data: { user: rows[0] } };
+}
+
 async function verifyCustomerWorkflows() {
   const unique = randomUUID().replaceAll('-', '').slice(0, 10);
-  const signup = await apiRequest('/api/auth/signup', {
-    method: 'POST',
-    body: {
+  const signup = await createVerifiedAccount({
       fullName: 'CI Customer',
       username: `ci_${unique}`,
       email: `ci-${unique}@example.test`,
       password: 'ci-test-password-123',
-    },
   });
   if (signup.response.status !== 201) throw new Error('Customer signup API failed: ' + JSON.stringify(signup.data));
   const cookie = signup.response.headers.get('set-cookie')?.split(';', 1)[0];
@@ -158,14 +199,11 @@ async function verifyCustomerWorkflows() {
   await pool.query("UPDATE chefox.plans SET max_products=100 WHERE slug='starter'");
 
   // Two simultaneous creates must not both pass a one-product subscription quota.
-  const raceSignup = await apiRequest('/api/auth/signup', {
-    method: 'POST',
-    body: {
+  const raceSignup = await createVerifiedAccount({
       fullName: 'CI Concurrent Customer',
       username: `race_${unique}`,
       email: `race-${unique}@example.test`,
       password: 'ci-test-password-123',
-    },
   });
   if (raceSignup.response.status !== 201) throw new Error('Concurrent quota test signup failed');
   const raceCookie = raceSignup.response.headers.get('set-cookie')?.split(';', 1)[0];
@@ -277,14 +315,11 @@ async function verifyCustomerWorkflows() {
   });
   if (reopenedReturned.response.status !== 409) throw new Error('Returned order was reopened without inspection');
 
-  const secondSignup = await apiRequest('/api/auth/signup', {
-    method: 'POST',
-    body: {
+  const secondSignup = await createVerifiedAccount({
       fullName: 'Other Customer',
       username: `other_${unique}`,
       email: `other-${unique}@example.test`,
       password: 'ci-test-password-123',
-    },
   });
   if (secondSignup.response.status !== 201) throw new Error('Second customer signup failed');
   const secondCookie = secondSignup.response.headers.get('set-cookie')?.split(';', 1)[0];
@@ -394,14 +429,11 @@ async function verifyCustomerWorkflows() {
   }
   await pool.query("UPDATE chefox.plans SET monthly_ai_messages=1000 WHERE slug='starter'");
 
-  const adminSignup = await apiRequest('/api/auth/signup', {
-    method: 'POST',
-    body: {
+  const adminSignup = await createVerifiedAccount({
       fullName: 'CI Admin',
       username: `admin_${unique}`,
       email: `admin-${unique}@example.test`,
       password: 'ci-test-password-123',
-    },
   });
   if (adminSignup.response.status !== 201) throw new Error('CI admin signup failed');
   await pool.query("UPDATE chefox.users SET role='admin' WHERE id=$1", [adminSignup.data.user.id]);
@@ -535,14 +567,11 @@ async function verifyCustomerWorkflows() {
   const savedOrder = orders.data.orders.find((item) => item.id === order.data.order.id);
   if (Number(savedOrder?.items?.[0]?.unitCost) !== 60) throw new Error('Order did not preserve the product cost snapshot');
 
-  const recoverySignup = await apiRequest('/api/auth/signup', {
-    method: 'POST',
-    body: {
+  const recoverySignup = await createVerifiedAccount({
       fullName: 'CI Recovery Customer',
       username: `recover_${unique}`,
       email: `recover-${unique}@example.test`,
       password: 'ci-old-password-123',
-    },
   });
   if (recoverySignup.response.status !== 201) throw new Error('Password recovery test signup failed');
   const oldRecoveryCookie = recoverySignup.response.headers.get('set-cookie')?.split(';', 1)[0];
