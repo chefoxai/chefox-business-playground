@@ -20,7 +20,7 @@ The frontend is hosted on GitHub Pages. The Chefox API and PostgreSQL database r
 4. Set `N8N_TENANT_WEBHOOK_SECRET` to a different random value of at least 32 characters. The same value is used in the private n8n workflow's internal HTTP Request nodes.
 5. For Meta OAuth, configure `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI=https://api.chefoxai.com/api/public/facebook/callback`, `FACEBOOK_VERIFY_TOKEN`, and `FACEBOOK_TOKEN_ENCRYPTION_KEY` (exactly 64 hexadecimal characters / 32 random bytes). Keep these values private.
 6. Use `docker compose config --quiet` and `docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet` before applying changes.
-7. Before upgrades, run `./scripts/backup-local-stack.sh`. It creates a PostgreSQL dump and an archive of the existing `n8n_data` volume under `./backups/`; those files are gitignored. Store backups and the Facebook encryption key in separate encrypted locations.
+7. Before upgrades, run `bash scripts/backup-local-stack.sh`. It creates a PostgreSQL dump and an archive of the existing `n8n_data` volume under `./backups/`; those files are gitignored. Store backups and the Facebook encryption key in separate encrypted locations.
 
 The Compose definition marks `n8n_data` as an external volume on purpose. If that volume is missing, stop rather than allowing Compose to create a new empty n8n volume.
 
