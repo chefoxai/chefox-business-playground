@@ -58,7 +58,7 @@ async function verifyMetaWebhook() {
 async function verifySchema(label) {
   const migrations = await pool.query('SELECT version FROM chefox.schema_migrations ORDER BY version');
   const plans = await pool.query('SELECT slug FROM chefox.plans ORDER BY slug');
-  if (migrations.rows.length !== 9 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits') {
+  if (migrations.rows.length !== 10 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger') {
     throw new Error(`${label}: migration ledger is missing or contains unexpected versions`);
   }
   if (plans.rows.length !== 3) throw new Error(`${label}: expected exactly three seeded plans`);
@@ -66,7 +66,7 @@ async function verifySchema(label) {
   if (limits.rows.find((row) => row.slug === 'starter')?.max_pages !== 1 || limits.rows.find((row) => row.slug === 'growth')?.max_pages !== 3 || limits.rows.find((row) => row.slug === 'scale')?.max_pages !== 10) throw new Error(`${label}: plan limits are incorrect`);
   const tables = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox'");
   const tableNames = new Set(tables.rows.map((row) => row.table_name));
-  for (const name of ['products','orders','order_items','facebook_page_secrets','messenger_conversations','facebook_message_events']) if (!tableNames.has(name)) throw new Error(`${label}: missing ${name} table`);
+  for (const name of ['products','orders','order_items','facebook_page_secrets','messenger_conversations','facebook_message_events','ai_usage_events']) if (!tableNames.has(name)) throw new Error(`${label}: missing ${name} table`);
 }
 
 async function apiRequest(path, { method = 'GET', cookie, body, internalKey } = {}) {
@@ -233,6 +233,10 @@ async function verifyCustomerWorkflows() {
 
   await pool.query("UPDATE chefox.plans SET monthly_ai_messages=1 WHERE slug='starter'");
   await pool.query(
+    "INSERT INTO chefox.ai_usage_events(message_id,user_id) VALUES($1,$2)",
+    ['ci-prior-forwarded-'+unique,signup.data.user.id],
+  );
+  await pool.query(
     "INSERT INTO chefox.facebook_message_events(message_id,page_record_id,sender_id,message_text,status) VALUES($1,$2,$3,$4,'forwarded')",
     ['ci-prior-forwarded-'+unique,pageRecordId,'1234567890','previous message'],
   );
@@ -330,6 +334,8 @@ async function verifyCustomerWorkflows() {
   if (disconnected.response.status !== 200) throw new Error('Customer could not disconnect their Facebook Page');
   const removedPage = await pool.query("SELECT id FROM chefox.facebook_pages WHERE id=$1", [pageRecordId]);
   if (removedPage.rows.length !== 0) throw new Error('Disconnected Page record was not deleted');
+  const retainedUsage = await pool.query("SELECT message_id FROM chefox.ai_usage_events WHERE user_id=$1 AND message_id=$2", [signup.data.user.id,'ci-prior-forwarded-'+unique]);
+  if (retainedUsage.rows.length !== 1) throw new Error('Page disconnect incorrectly reset the monthly AI usage ledger');
 
   const unauthorizedInternal = await apiRequest('/internal/tenant/products', {
     method: 'POST',
