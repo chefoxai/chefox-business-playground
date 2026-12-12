@@ -103,7 +103,8 @@ async function verifySchema(label) {
   const emailTokens = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox' AND table_name='email_verification_tokens'");
   if (emailVerifiedColumn.rows.length !== 1 || emailTokens.rows.length !== 1) throw new Error(`${label}: email verification schema is missing`);
   const termsColumn = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='chefox' AND table_name='users' AND column_name='terms_accepted_at'");
-  if (termsColumn.rows.length !== 1) throw new Error(`${label}: terms acceptance timestamp is missing`);
+  const termsVersionColumn = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='chefox' AND table_name='users' AND column_name='terms_version'");
+  if (termsColumn.rows.length !== 1 || termsVersionColumn.rows.length !== 1) throw new Error(`${label}: terms acceptance metadata is missing`);
   const limits = await pool.query("SELECT slug,max_pages,max_products,monthly_ai_messages FROM chefox.plans ORDER BY slug");
   if (limits.rows.find((row) => row.slug === 'starter')?.max_pages !== 1 || limits.rows.find((row) => row.slug === 'growth')?.max_pages !== 3 || limits.rows.find((row) => row.slug === 'scale')?.max_pages !== 10) throw new Error(`${label}: plan limits are incorrect`);
   const tables = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox'");
