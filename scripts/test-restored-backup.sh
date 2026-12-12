@@ -6,6 +6,7 @@ set -euo pipefail
 # and integration suite against that copy. Never connects to POSTGRES_DB.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP="${1:-}"
+ENV_FILE="${CHEFOX_ENV_FILE:-$ROOT/.env}"
 PG_CONTAINER="${PG_CONTAINER:-chefox-postgres}"
 TEST_PORT="${TEST_API_BASE_PORT:-3101}"
 
@@ -14,8 +15,9 @@ if [[ -z "$BACKUP" || ! -f "$BACKUP" ]]; then
   exit 2
 fi
 BACKUP="$(realpath "$BACKUP")"
-if [[ ! -f "$ROOT/.env" ]]; then
-  echo "ERROR: $ROOT/.env is missing." >&2
+ENV_FILE="$(realpath "$ENV_FILE")"
+if [[ ! -f "$ENV_FILE" ]]; then
+  echo "ERROR: environment file is missing. Set CHEFOX_ENV_FILE or place .env in the repository root." >&2
   exit 1
 fi
 if ! docker inspect -f '{{.State.Running}}' "$PG_CONTAINER" 2>/dev/null | grep -qx true; then
@@ -83,7 +85,7 @@ if [[ "$LEGACY_COLUMN" == "t" ]]; then
 fi
 
 # Build a private connection string from .env without sourcing or printing it.
-DATABASE_URL="$(python3 - "$ROOT/.env" "$DB_USER" "$TEST_DB" <<'PY'
+DATABASE_URL="$(python3 - "$ENV_FILE" "$DB_USER" "$TEST_DB" <<'PY'
 import sys
 from pathlib import Path
 from urllib.parse import quote
