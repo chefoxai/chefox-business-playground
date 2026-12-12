@@ -957,7 +957,10 @@ app.post("/internal/tenant/send-message", async (req, res) => {
     );
     if (!rows[0]) return fail(res, 404, "Connected Facebook Page not found");
     const accessToken = decryptFacebookToken(rows[0]);
-    const response = await fetch("https://graph.facebook.com/" + facebookGraphVersion + "/" + rows[0].page_id + "/messages", {
+    const sendUrl = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + rows[0].page_id + "/messages");
+    const proof = facebookAppSecretProof(accessToken);
+    if (proof) sendUrl.searchParams.set("appsecret_proof",proof);
+    const response = await fetch(sendUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
       body: JSON.stringify({ recipient: { id: senderId }, messaging_type: "RESPONSE", message: { text: messageText } }),
