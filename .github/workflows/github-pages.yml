@@ -25,6 +25,8 @@ jobs:
         env:
           VITE_CHEFOX_API_URL: ${{ vars.CHEFOX_API_URL || 'https://api.chefoxai.com' }}
       - run: node scripts/prepare-pages.mjs
+      - name: Verify custom domain is included in the Pages artifact
+        run: test "$(cat dist-pages/CNAME)" = "chefoxai.com"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-pages
