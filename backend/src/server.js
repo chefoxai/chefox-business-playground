@@ -370,6 +370,36 @@ app.post("/api/subscriptions", auth, async (req, res) => {
   } finally { client.release(); }
 });
 
+app.get("/api/store/settings", auth, async (req, res) => {
+  try {
+    const { rows } = await pool.query("SELECT delivery_fee_bdt,free_delivery_threshold_bdt FROM chefox.store_settings WHERE user_id=$1", [req.user.sub]);
+    res.json({ settings: rows[0] || { delivery_fee_bdt: 0, free_delivery_threshold_bdt: null } });
+  } catch (error) {
+    console.error("Store settings lookup failed:", error.message);
+    fail(res, 500, "Could not load store settings");
+  }
+});
+
+app.patch("/api/store/settings", auth, authRateLimit(() => "store-settings", 20), async (req, res) => {
+  const deliveryFee = Number(req.body?.deliveryFee);
+  const thresholdInput = req.body?.freeDeliveryThreshold;
+  const freeDeliveryThreshold = thresholdInput === null || thresholdInput === "" || thresholdInput === undefined ? null : Number(thresholdInput);
+  if (!Number.isFinite(deliveryFee) || deliveryFee < 0 || deliveryFee > 100000) return fail(res, 400, "Enter a valid delivery fee");
+  if (freeDeliveryThreshold !== null && (!Number.isFinite(freeDeliveryThreshold) || freeDeliveryThreshold <= 0 || freeDeliveryThreshold > 10000000)) return fail(res, 400, "Enter a valid free delivery threshold");
+  try {
+    const { rows: active } = await pool.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' AND current_period_end>now() LIMIT 1", [req.user.sub]);
+    if (!active[0]) return fail(res, 403, "An active subscription is required to change store settings");
+    const { rows } = await pool.query(
+      "INSERT INTO chefox.store_settings(user_id,delivery_fee_bdt,free_delivery_threshold_bdt) VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET delivery_fee_bdt=EXCLUDED.delivery_fee_bdt,free_delivery_threshold_bdt=EXCLUDED.free_delivery_threshold_bdt,updated_at=now() RETURNING delivery_fee_bdt,free_delivery_threshold_bdt",
+      [req.user.sub,deliveryFee,freeDeliveryThreshold],
+    );
+    res.json({ settings: rows[0] });
+  } catch (error) {
+    console.error("Store settings update failed:", error.message);
+    fail(res, 500, "Could not update store settings");
+  }
+});
+
 app.get("/api/inbox/events", auth, async (req, res) => {
   try {
     const { rows } = await pool.query(
