@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, Facebook, Package, ShieldCheck, UserRound } from "lucide-react";
-import { getAccountOverview, getAdminOverview, reviewSubscription, startFacebookConnection, submitPurchase, updatePageAutomation, disconnectFacebookPage, retryFacebookPageWebhook } from "@/lib/chefox/account.functions";
+import { getAccountOverview, getAdminOverview, reviewSubscription, startFacebookConnection, submitPurchase, updatePageAutomation, disconnectFacebookPage, retryFacebookPageWebhook, updateSupportRequest } from "@/lib/chefox/account.functions";
 import { bdt } from "@/lib/chefox/plans";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -209,6 +209,15 @@ export function AdminPage() {
     await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
     setPendingId("");
   }
+  async function supportStatus(id: string, status: "open" | "in_progress" | "resolved") {
+    setPendingId(id);
+    try {
+      await updateSupportRequest(id,status);
+      await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
+    } finally {
+      setPendingId("");
+    }
+  }
   async function automation(id: string, status: "connected" | "automation_active" | "paused") {
     setPendingId(id);
     await updatePageAutomation({ data: { id, status } });
@@ -219,12 +228,16 @@ export function AdminPage() {
     <SiteShell>
       <div className="site-width py-12">
         <PageTitle kicker="Chefox AI operations" title="Customer automation admin." description="Review BDT payments, activate packages and manage each customer’s Facebook Page automation." />
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-7">
-          {[{ label: "Customers", value: data.profiles.length }, { label: "Pending payments", value: data.subscriptions.filter((item) => item.status === "pending_review").length }, { label: "Connected pages", value: data.pages.length }].map((metric) => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}</div><div className="metric-value">{metric.value}</div></div>)}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-7">
+          {[{ label: "Customers", value: data.profiles.length }, { label: "Pending payments", value: data.subscriptions.filter((item) => item.status === "pending_review").length }, { label: "Connected pages", value: data.pages.length }, { label: "Open support requests", value: (data.supportRequests || []).filter((item) => item.status !== "resolved").length }].map((metric) => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}</div><div className="metric-value">{metric.value}</div></div>)}
         </div>
         <section className="chart-panel !p-0 overflow-hidden mb-6"><div className="p-5 border-b"><h2 className="font-semibold">Package payments</h2></div><div className="table-scroll"><table className="data-table"><thead><tr><th>CUSTOMER</th><th>PACKAGE</th><th>PAYMENT</th><th>TRANSACTION</th><th>STATUS / ACTION</th></tr></thead><tbody>
           {data.subscriptions.map((subscription) => <tr key={subscription.id}><td>{customerName(subscription.user_id)}</td><td>{subscription.plans?.name}<br />{bdt(subscription.amount_bdt)} · {subscription.billing_cycle}</td><td>{subscription.payment_method}<br />{subscription.sender_number}</td><td>{subscription.transaction_id}</td><td><span className="status">{statusLabel[subscription.status]}</span>{subscription.status === "pending_review" && <div className="flex gap-2 mt-3"><Button size="sm" disabled={pendingId === subscription.id} onClick={() => void review(subscription.id, "active")}>Approve</Button><Button size="sm" variant="outline" disabled={pendingId === subscription.id} onClick={() => void review(subscription.id, "rejected")}>Reject</Button></div>}</td></tr>)}
           {!data.subscriptions.length && <tr><td colSpan={5}>No payment submissions yet.</td></tr>}
+        </tbody></table></div></section>
+        <section className="chart-panel !p-0 overflow-hidden mb-6"><div className="p-5 border-b"><h2 className="font-semibold">Customer support requests</h2><p className="text-xs text-muted-foreground mt-2">Replies are not sent automatically. Use the customer's email to respond.</p></div><div className="table-scroll"><table className="data-table"><thead><tr><th>REQUEST</th><th>CATEGORY</th><th>MESSAGE</th><th>STATUS / ACTION</th></tr></thead><tbody>
+          {(data.supportRequests || []).map((ticket) => <tr key={ticket.id}><td><b>{ticket.subject}</b><br /><a className="text-primary underline" href={"mailto:" + ticket.email}>{ticket.name} · {ticket.email}</a><br /><small>{new Date(ticket.created_at).toLocaleString("en-BD")}</small></td><td>{ticket.category.replaceAll("_"," ")}</td><td className="max-w-sm whitespace-pre-wrap">{ticket.message}</td><td><span className="status">{ticket.status}</span><div className="flex flex-wrap gap-2 mt-3">{ticket.status !== "in_progress" && <Button size="sm" variant="outline" disabled={pendingId === ticket.id} onClick={() => void supportStatus(ticket.id,"in_progress")}>In progress</Button>}{ticket.status !== "resolved" && <Button size="sm" disabled={pendingId === ticket.id} onClick={() => void supportStatus(ticket.id,"resolved")}>Resolve</Button>}</div></td></tr>)}
+          {!(data.supportRequests || []).length && <tr><td colSpan={4}>No support requests yet.</td></tr>}
         </tbody></table></div></section>
         <section className="chart-panel !p-0 overflow-hidden"><div className="p-5 border-b"><h2 className="font-semibold">Facebook Page automation</h2><p className="text-xs text-muted-foreground mt-2">Page access tokens are never displayed in this panel.</p></div><div className="table-scroll"><table className="data-table"><thead><tr><th>CUSTOMER</th><th>PAGE</th><th>PAGE ID</th><th>AUTOMATION</th></tr></thead><tbody>
           {data.pages.map((page) => <tr key={page.id}><td>{customerName(page.user_id)}</td><td>{page.page_name}</td><td>{page.page_id}</td><td><select aria-label={`Automation for ${page.page_name}`} className="field-select" value={page.status} disabled={pendingId === page.id} onChange={(event) => void automation(page.id, event.target.value as "connected" | "automation_active" | "paused")}><option value="connected">Connected</option><option value="automation_active">Automation active</option><option value="paused">Paused</option></select></td></tr>)}
