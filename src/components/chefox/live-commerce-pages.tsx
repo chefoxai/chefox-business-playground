@@ -55,6 +55,8 @@ export function LiveProductsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", sku: "", category: "", price: "", costPrice: "", stock: "" });
   const [form, setForm] = useState({ name: "", sku: "", category: "General", price: "", costPrice: "0", stock: "0" });
 
   async function loadProducts() {
@@ -87,6 +89,31 @@ export function LiveProductsPage() {
       await loadProducts();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save the product.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function startEdit(product: Product) {
+    setEditingId(product.id);
+    setEditForm({ name: product.name, sku: product.sku || "", category: product.category, price: String(product.price), costPrice: String(product.cost_price), stock: String(product.stock) });
+  }
+
+  async function saveEdit(event: FormEvent<HTMLFormElement>, productId: string) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest("/api/products/" + encodeURIComponent(productId), {
+        method: "PATCH",
+        body: JSON.stringify({ ...editForm, price: Number(editForm.price), costPrice: Number(editForm.costPrice), stock: Number(editForm.stock) }),
+      });
+      setEditingId(null);
+      setNotice("Product details updated.");
+      await loadProducts();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update the product.");
     } finally {
       setSaving(false);
     }
@@ -149,10 +176,26 @@ export function LiveProductsPage() {
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map((product) => (
             <article className="feature-card" key={product.id}>
-              <div className="flex items-start justify-between gap-3"><div><span className="text-xs text-muted-foreground">{product.category}</span><h3 className="mt-1">{product.name}</h3></div><span className={product.stock > 0 ? "status" : "status Cancelled"}>{product.stock} in stock</span></div>
-              {product.sku && <p className="text-xs text-muted-foreground mt-2">SKU: {product.sku}</p>}
-              <p className="text-lg font-bold mt-5">{money(product.price)}</p><p className="text-xs text-muted-foreground mt-1">Unit cost: {money(product.cost_price)}</p>
-              <div className="flex gap-2 mt-5"><Button variant="outline" className="flex-1" onClick={() => void restock(product)}>Restock +10</Button><Button variant="ghost" onClick={() => void archive(product)} aria-label={"Archive " + product.name}><Archive className="w-4 h-4" /></Button></div>
+              {editingId === product.id ? (
+                <form onSubmit={(event) => void saveEdit(event,product.id)} className="space-y-3">
+                  <label className="text-xs">Product name<Input required maxLength={120} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name:e.target.value })} /></label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-xs">SKU<Input maxLength={80} value={editForm.sku} onChange={(e) => setEditForm({ ...editForm, sku:e.target.value })} /></label>
+                    <label className="text-xs">Category<Input maxLength={80} value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category:e.target.value })} /></label>
+                    <label className="text-xs">Selling price<Input required type="number" min="0.01" step="0.01" value={editForm.price} onChange={(e) => setEditForm({ ...editForm, price:e.target.value })} /></label>
+                    <label className="text-xs">Unit cost<Input required type="number" min="0" step="0.01" value={editForm.costPrice} onChange={(e) => setEditForm({ ...editForm, costPrice:e.target.value })} /></label>
+                    <label className="text-xs">Stock<Input required type="number" min="0" step="1" value={editForm.stock} onChange={(e) => setEditForm({ ...editForm, stock:e.target.value })} /></label>
+                  </div>
+                  <div className="flex gap-2"><Button type="submit" size="sm" disabled={saving}>Save changes</Button><Button type="button" size="sm" variant="outline" onClick={() => setEditingId(null)}>Cancel</Button></div>
+                </form>
+              ) : (
+                <>
+                  <div className="flex items-start justify-between gap-3"><div><span className="text-xs text-muted-foreground">{product.category}</span><h3 className="mt-1">{product.name}</h3></div><span className={product.stock > 0 ? "status" : "status Cancelled"}>{product.stock} in stock</span></div>
+                  {product.sku && <p className="text-xs text-muted-foreground mt-2">SKU: {product.sku}</p>}
+                  <p className="text-lg font-bold mt-5">{money(product.price)}</p><p className="text-xs text-muted-foreground mt-1">Unit cost: {money(product.cost_price)}</p>
+                  <div className="flex gap-2 mt-5"><Button variant="outline" className="flex-1" onClick={() => startEdit(product)}>Edit</Button><Button variant="outline" className="flex-1" onClick={() => void restock(product)}>Restock +10</Button><Button variant="ghost" onClick={() => void archive(product)} aria-label={"Archive " + product.name}><Archive className="w-4 h-4" /></Button></div>
+                </>
+              )}
             </article>
           ))}
         </div>
