@@ -179,6 +179,10 @@ async function verifyCustomerWorkflows() {
   if (signup.response.status !== 201) throw new Error('Customer signup API failed: ' + JSON.stringify(signup.data));
   const cookie = signup.response.headers.get('set-cookie')?.split(';', 1)[0];
   if (!cookie) throw new Error('Signup did not issue an HttpOnly session cookie');
+  const accountOverview = await apiRequest('/api/account/overview', { cookie });
+  if (accountOverview.response.status !== 200 || accountOverview.data.paymentNumbers?.bkash !== '01700000000' || accountOverview.data.paymentNumbers?.nagad !== '01800000000') {
+    throw new Error('Customer checkout did not receive the configured merchant payment destinations');
+  }
 
   const starterPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1");
   await pool.query(
