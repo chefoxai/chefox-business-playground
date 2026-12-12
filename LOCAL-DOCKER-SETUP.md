@@ -1,10 +1,11 @@
 # Chefox AI — Local Docker backend
 
-The frontend is hosted separately on GitHub Pages with the custom domain. This folder adds the local PostgreSQL database, the Chefox API, and n8n. The API uses a dedicated `chefox` schema; n8n continues using its separate `n8n` schema.
+The frontend is hosted separately on GitHub Pages with the custom domain. This folder adds a local PostgreSQL database for the Chefox SaaS API and keeps n8n on its existing SQLite database in the `chefox_n8n_data` volume. The two data stores are independent.
 
 ## Services
 
-- PostgreSQL 16: application database; n8n uses its own `n8n` schema in the same database.
+- PostgreSQL 16: Chefox SaaS application database only; it is not used by n8n.
+- n8n: retains its existing SQLite database in the `chefox_n8n_data` volume. Do not change its database type or remove its volume during SaaS setup.
 - API: Node.js service on `127.0.0.1:3001`; health endpoint at `/health`, customer auth/account/subscription endpoints under `/api`.
 - n8n: local workflow editor at `http://localhost:5678`.
 
@@ -40,5 +41,5 @@ Verify the exact email and affected row before running this statement. Never exp
 - Signup, login, account overview, plan listing, manual bKash/Nagad payment submission, and admin payment review are implemented in the local API/frontend code, but they are not a complete production billing integration.
 - Facebook OAuth/token exchange, automatic n8n workflow provisioning, and password-reset email delivery are not implemented yet.
 - The PC and Docker must stay running for the local API and n8n workflows to work.
-- Back up the PostgreSQL volume and n8n volume before upgrades or migrations. The Chefox migration is designed to be repeatable and does not alter n8n's schema.
+- Back up both the PostgreSQL volume and the n8n SQLite volume before upgrades. The Chefox migration only changes the `chefox` application schema; it does not connect to, migrate, or alter n8n's SQLite database.
 - Do not add provider API keys, Meta tokens, Gemini keys, or database passwords to frontend code or Git.
