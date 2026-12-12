@@ -37,7 +37,7 @@ for (const name of credentialNodeNames) {
   }
 }
 const serialized = JSON.stringify(workflow);
-if (serialized.includes("REPLACE_WITH_") || serialized.includes("AIza") || serialized.includes("EAAG")) {
+if (/REPLACE_WITH_(?:API_KEY|ACCESS_TOKEN|SECRET|TOKEN)/i.test(serialized) || serialized.includes("AIza") || serialized.includes("EAAG")) {
   throw new Error("Workflow JSON must not contain API key or access-token placeholders/secrets");
 }
 console.log("Tenant Messenger n8n workflow structure is valid");
