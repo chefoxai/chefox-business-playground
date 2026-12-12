@@ -890,12 +890,13 @@ app.post("/internal/tenant/orders", async (req, res) => {
   const userId = String(req.body?.userId || "");
   const pageRecordId = String(req.body?.pageRecordId || "");
   const senderId = String(req.body?.senderId || "");
+  const sourceMessageId = String(req.body?.sourceMessageId || "");
   const customerName = String(req.body?.customerName || "").trim();
   const customerPhone = String(req.body?.customerPhone || "").trim();
   const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
   const deliveryFee = Number(req.body?.deliveryFee ?? 0);
   const rawItems = req.body?.items;
-  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\d{5,30}$/.test(senderId)) return fail(res, 400, "Invalid customer or Page");
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\d{5,30}$/.test(senderId) || !sourceMessageId || sourceMessageId.length > 200) return fail(res, 400, "Invalid customer, Page or message ID");
   if (!customerName || customerName.length > 120 || !/^01[3-9][0-9]{8}$/.test(customerPhone) || deliveryAddress.length < 5 || deliveryAddress.length > 500) return fail(res, 400, "Customer name, Bangladesh mobile and delivery address are required");
   if (!Number.isFinite(deliveryFee) || deliveryFee < 0 || !Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 30) return fail(res, 400, "Invalid order details");
   const quantities = new Map();
@@ -908,6 +909,11 @@ app.post("/internal/tenant/orders", async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    const { rows: existingOrders } = await client.query("SELECT id,order_number,status,channel,total,created_at FROM chefox.orders WHERE user_id=$1 AND source_message_id=$2 LIMIT 1", [userId,sourceMessageId]);
+    if (existingOrders[0]) {
+      await client.query("COMMIT");
+      return res.status(200).json({ order: existingOrders[0], duplicate: true });
+    }
     const { rows: pageRows } = await client.query("SELECT id FROM chefox.facebook_pages WHERE id=$1 AND user_id=$2 AND status IN ('connected','automation_active') AND webhook_subscribed=true FOR UPDATE", [pageRecordId,userId]);
     const { rows: activeSubscriptions } = await client.query("SELECT p.slug FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1", [userId]);
     if (!activeSubscriptions[0]) { await client.query("ROLLBACK"); return fail(res, 403, "Customer subscription is not active"); }
@@ -929,7 +935,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
     }
     const total = Number((subtotal + deliveryFee).toFixed(2));
     const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
-    const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation') RETURNING id,order_number,status,channel,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total]);
+    const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes,source_message_id) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation',$9) ON CONFLICT (source_message_id) WHERE source_message_id IS NOT NULL DO NOTHING RETURNING id,order_number,status,channel,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total,sourceMessageId]);
     const order = orderRows[0];
     for (const line of lines) {
       await client.query("INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,unit_cost,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.unitCost,line.quantity,line.lineTotal]);
