@@ -11,6 +11,7 @@ type Product = {
   category: string;
   description: string | null;
   price: number | string;
+  cost_price: number | string;
   stock: number;
 };
 
@@ -52,7 +53,7 @@ export function LiveProductsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [form, setForm] = useState({ name: "", sku: "", category: "General", price: "", stock: "0" });
+  const [form, setForm] = useState({ name: "", sku: "", category: "General", price: "", costPrice: "0", stock: "0" });
 
   async function loadProducts() {
     setLoading(true);
@@ -77,9 +78,9 @@ export function LiveProductsPage() {
     try {
       await apiRequest("/api/products", {
         method: "POST",
-        body: JSON.stringify({ ...form, price: Number(form.price), stock: Number(form.stock) }),
+        body: JSON.stringify({ ...form, price: Number(form.price), costPrice: Number(form.costPrice), stock: Number(form.stock) }),
       });
-      setForm({ name: "", sku: "", category: "General", price: "", stock: "0" });
+      setForm({ name: "", sku: "", category: "General", price: "", costPrice: "0", stock: "0" });
       setNotice("Product saved to your catalog.");
       await loadProducts();
     } catch (caught) {
@@ -130,7 +131,8 @@ export function LiveProductsPage() {
           <label className="text-xs">Product name<Input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label className="text-xs">SKU (optional)<Input maxLength={80} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></label>
           <label className="text-xs">Category<Input maxLength={80} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
-          <label className="text-xs">Price (BDT)<Input required type="number" min="0.01" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+          <label className="text-xs">Selling price (BDT)<Input required type="number" min="0.01" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+          <label className="text-xs">Unit cost (BDT)<Input required type="number" min="0" step="0.01" value={form.costPrice} onChange={(e) => setForm({ ...form, costPrice: e.target.value })} /></label>
           <label className="text-xs">Opening stock<Input required type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} /></label>
         </div>
         <Button type="submit" disabled={saving} className="mt-4">{saving ? "Saving…" : "Save product"}</Button>
@@ -147,7 +149,7 @@ export function LiveProductsPage() {
             <article className="feature-card" key={product.id}>
               <div className="flex items-start justify-between gap-3"><div><span className="text-xs text-muted-foreground">{product.category}</span><h3 className="mt-1">{product.name}</h3></div><span className={product.stock > 0 ? "status" : "status Cancelled"}>{product.stock} in stock</span></div>
               {product.sku && <p className="text-xs text-muted-foreground mt-2">SKU: {product.sku}</p>}
-              <p className="text-lg font-bold mt-5">{money(product.price)}</p>
+              <p className="text-lg font-bold mt-5">{money(product.price)}</p><p className="text-xs text-muted-foreground mt-1">Unit cost: {money(product.cost_price)}</p>
               <div className="flex gap-2 mt-5"><Button variant="outline" className="flex-1" onClick={() => void restock(product)}>Restock +10</Button><Button variant="ghost" onClick={() => void archive(product)} aria-label={"Archive " + product.name}><Archive className="w-4 h-4" /></Button></div>
             </article>
           ))}
