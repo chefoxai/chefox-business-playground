@@ -1,0 +1,35 @@
+# Additive overlay: one Cloudflare Tunnel serves the isolated GITOS webhook
+# and the Chefox API through separate hostname-based Nginx routes.
+# Do not modify the base Compose file or n8n's existing data-volume/database settings.
+services:
+  webhook-proxy:
+    image: nginx:alpine
+    container_name: chefox-webhook-proxy
+    restart: unless-stopped
+    depends_on:
+      n8n:
+        condition: service_started
+      api:
+        condition: service_started
+    volumes:
+      - ./infra/webhook-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    expose:
+      - "8080"
+
+  gitos-webhook-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: chefox-gitos-webhook-tunnel
+    restart: unless-stopped
+    profiles:
+      - webhook-tunnel
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --protocol
+      - http2
+      - run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      webhook-proxy:
+        condition: service_started
