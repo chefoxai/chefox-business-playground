@@ -166,6 +166,16 @@ async function verifyCustomerWorkflows() {
   }
   await pool.query("UPDATE chefox.plans SET max_products=100 WHERE slug='starter'");
 
+  const deliverySettings = await apiRequest('/api/store/settings', {
+    cookie,
+  });
+  if (deliverySettings.response.status !== 200 || Number(deliverySettings.data.settings.delivery_fee_bdt) !== 0) throw new Error('Store delivery settings default was not returned');
+  const savedDeliverySettings = await apiRequest('/api/store/settings', {
+    method: 'PATCH',
+    cookie,
+    body: { deliveryFee: 10, freeDeliveryThreshold: 200 },
+  });
+  if (savedDeliverySettings.response.status !== 200) throw new Error('Merchant delivery settings could not be saved');
   const order = await apiRequest('/api/orders', {
     method: 'POST',
     cookie,
