@@ -201,6 +201,44 @@ async function passwordMatches(password, stored) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+// Atomically reserve one monthly AI message slot per tenant before dispatching
+// to n8n. This prevents concurrent Meta webhook deliveries/retries from racing
+// past the subscription quota.
+async function reserveAiUsage(userId, messageId) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [userId]);
+    const { rows: plans } = await client.query(
+      "SELECT p.monthly_ai_messages FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
+      [userId],
+    );
+    if (!plans[0]) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    const { rows: usage } = await client.query(
+      "SELECT count(*)::int AS used FROM chefox.ai_usage_events WHERE user_id=$1 AND counted_at>=date_trunc('month',now())",
+      [userId],
+    );
+    if (usage[0].used >= plans[0].monthly_ai_messages) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    await client.query(
+      "INSERT INTO chefox.ai_usage_events(message_id,user_id) VALUES($1,$2) ON CONFLICT(message_id) DO NOTHING",
+      [messageId,userId],
+    );
+    await client.query("COMMIT");
+    return true;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 app.get("/health", async (_req, res) => {
   try { await pool.query("SELECT 1"); res.json({ status: "ok", service: "chefox-api", database: "connected" }); }
   catch (error) { console.error("Database health check failed:", error.message); fail(res, 503, "Database unavailable"); }
@@ -340,13 +378,8 @@ app.post("/api/inbox/events/:messageId/retry", auth, authRateLimit(() => "inbox-
     if (!event) return fail(res, 404, "Messenger event not found");
     if (!["failed","pending","received"].includes(event.status)) return fail(res, 409, "Only failed or pending Messenger events can be retried");
     if (!event.webhook_subscribed) return fail(res, 409, "The Facebook Page webhook is not subscribed");
-    const { rows: plans } = await pool.query(
-      "SELECT p.monthly_ai_messages FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
-      [req.user.sub],
-    );
-    if (!plans[0]) return fail(res, 403, "An active subscription is required");
-    const { rows: usage } = await pool.query("SELECT count(*)::int AS used FROM chefox.ai_usage_events WHERE user_id=$1 AND counted_at>=date_trunc('month',now())", [req.user.sub]);
-    if (usage[0].used >= plans[0].monthly_ai_messages) return fail(res, 429, "Your monthly AI message limit has been reached");
+    const reserved = await reserveAiUsage(req.user.sub,event.message_id);
+    if (!reserved) return fail(res, 429, "Your monthly AI message limit has been reached");
     const response = await fetch(n8nTenantWebhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -354,8 +387,10 @@ app.post("/api/inbox/events/:messageId/retry", auth, authRateLimit(() => "inbox-
       signal: AbortSignal.timeout(8000),
     });
     await pool.query("UPDATE chefox.facebook_message_events SET status=$1,processed_at=now() WHERE message_id=$2", [response.ok ? "forwarded" : "failed",event.message_id]);
-    if (!response.ok) return fail(res, 502, "The n8n workflow did not accept this message");
-    await pool.query("INSERT INTO chefox.ai_usage_events(message_id,user_id) VALUES($1,$2) ON CONFLICT(message_id) DO NOTHING", [event.message_id,req.user.sub]);
+    if (!response.ok) {
+      await pool.query("DELETE FROM chefox.ai_usage_events WHERE message_id=$1 AND user_id=$2", [event.message_id,req.user.sub]);
+      return fail(res, 502, "The n8n workflow did not accept this message");
+    }
     res.json({ success: true });
   } catch (error) {
     console.error("Messenger event retry failed:", error.message);
@@ -468,26 +503,33 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
         [messageId,page.id,senderId,messageText],
       );
       if (!inserted[0]) continue;
-      const { rows: usageRows } = await pool.query(
-        "SELECT p.monthly_ai_messages,(SELECT count(*)::int FROM chefox.ai_usage_events e WHERE e.user_id=$1 AND e.counted_at>=date_trunc('month',now()) AND e.message_id<>$2) AS used FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
-        [page.user_id,messageId],
-      );
-      if (!usageRows[0] || usageRows[0].used >= usageRows[0].monthly_ai_messages) {
+      if (!n8nTenantWebhookUrl || !n8nTenantWebhookSecret) {
         await pool.query("UPDATE chefox.facebook_message_events SET status='pending' WHERE message_id=$1", [messageId]);
         continue;
       }
-      if (n8nTenantWebhookUrl && n8nTenantWebhookSecret) {
-        try {
-          const response = await fetch(n8nTenantWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: page.user_id, pageRecordId: page.id, pageId, pageName: page.page_name, senderId, messageId, text: messageText, timestamp: event.timestamp || null }), signal: AbortSignal.timeout(8000) });
-          await pool.query("UPDATE chefox.facebook_message_events SET status=$1,processed_at=now() WHERE message_id=$2", [response.ok ? "forwarded" : "failed",messageId]);
-          if (response.ok) await pool.query("INSERT INTO chefox.ai_usage_events(message_id,user_id) VALUES($1,$2) ON CONFLICT(message_id) DO NOTHING", [messageId,page.user_id]);
-          if (!response.ok) console.error("Tenant Messenger workflow returned HTTP " + response.status);
-        } catch (error) {
-          await pool.query("UPDATE chefox.facebook_message_events SET status='failed',processed_at=now() WHERE message_id=$1", [messageId]).catch(() => {});
-          console.error("Tenant Messenger workflow handoff failed:", error.message);
-        }
-      } else {
+      let reserved = false;
+      try {
+        reserved = await reserveAiUsage(page.user_id,messageId);
+      } catch (error) {
+        await pool.query("UPDATE chefox.facebook_message_events SET status='failed',processed_at=now() WHERE message_id=$1", [messageId]);
+        console.error("Messenger quota reservation failed:", error.message);
+        continue;
+      }
+      if (!reserved) {
         await pool.query("UPDATE chefox.facebook_message_events SET status='pending' WHERE message_id=$1", [messageId]);
+        continue;
+      }
+      try {
+        const response = await fetch(n8nTenantWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: page.user_id, pageRecordId: page.id, pageId, pageName: page.page_name, senderId, messageId, text: messageText, timestamp: event.timestamp || null }), signal: AbortSignal.timeout(8000) });
+        await pool.query("UPDATE chefox.facebook_message_events SET status=$1,processed_at=now() WHERE message_id=$2", [response.ok ? "forwarded" : "failed",messageId]);
+        if (!response.ok) {
+          await pool.query("DELETE FROM chefox.ai_usage_events WHERE message_id=$1 AND user_id=$2", [messageId,page.user_id]);
+          console.error("Tenant Messenger workflow returned HTTP " + response.status);
+        }
+      } catch (error) {
+        await pool.query("UPDATE chefox.facebook_message_events SET status='failed',processed_at=now() WHERE message_id=$1", [messageId]).catch(() => {});
+        await pool.query("DELETE FROM chefox.ai_usage_events WHERE message_id=$1 AND user_id=$2", [messageId,page.user_id]).catch(() => {});
+        console.error("Tenant Messenger workflow handoff failed:", error.message);
       }
     }
   }
