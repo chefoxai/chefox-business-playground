@@ -5,7 +5,7 @@ export const Route = createFileRoute("/dashboard/courier")({
   head: () =>
     pageHead(
       "Courier management",
-      "Explore courier management in the your live Chefox AI workspace.",
+      "Courier booking is not connected in this MVP.",
     ),
   component: LiveCourierPage,
 });
