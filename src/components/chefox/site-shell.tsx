@@ -17,7 +17,7 @@ const nav = [
 export function SiteShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const { session, signOut: endSession } = useSession();
+  const { session, user, signOut: endSession } = useSession();
   const navigate = useNavigate();
 
   async function signOut() {
@@ -43,6 +43,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                 <Button asChild variant="ghost" className="hidden sm:inline-flex text-xs">
                   <Link to="/account">My account</Link>
                 </Button>
+                {user?.role === "admin" && <Button asChild variant="ghost" className="hidden sm:inline-flex text-xs"><Link to="/admin">Admin</Link></Button>}
                 <Button variant="ghost" size="icon" aria-label="Log out" title="Log out" onClick={() => void signOut()}>
                   <LogOut />
                 </Button>
