@@ -175,7 +175,7 @@ async function verifyCustomerWorkflows() {
   const savedDeliverySettings = await apiRequest('/api/store/settings', {
     method: 'PATCH',
     cookie,
-    body: { deliveryFee: 10, freeDeliveryThreshold: 200 },
+    body: { deliveryFee: 999, freeDeliveryThreshold: 200 },
   });
   if (savedDeliverySettings.response.status !== 200) throw new Error('Merchant delivery settings could not be saved');
   const order = await apiRequest('/api/orders', {
@@ -190,7 +190,7 @@ async function verifyCustomerWorkflows() {
       items: [{ productId: product.data.product.id, quantity: 2 }],
     },
   });
-  if (order.response.status !== 201 || Number(order.data.order.total) !== 210) {
+  if (order.response.status !== 201 || Number(order.data.order.total) !== 200) {
     throw new Error('Order creation or total calculation failed (HTTP ' + order.response.status + '): ' + JSON.stringify(order.data));
   }
 
