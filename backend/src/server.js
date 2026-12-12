@@ -364,9 +364,22 @@ app.get("/api/public/facebook/callback", async (req, res) => {
     const pageResponse = await facebookGraphGet("me/accounts", { fields: "id,name,access_token,link", limit: 100, access_token: longToken.access_token });
     const pages = Array.isArray(pageResponse.data) ? pageResponse.data : [];
     if (!pages.length) return finish("no_pages");
+    const { rows: planRows } = await pool.query(
+      "SELECT p.max_pages FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
+      [userId],
+    );
+    if (!planRows[0]) return finish("subscription_expired");
+    const { rows: existingPageRows } = await pool.query("SELECT page_id FROM chefox.facebook_pages WHERE user_id=$1", [userId]);
+    const existingPageIds = new Set(existingPageRows.map((row) => row.page_id));
+    let totalPageCount = existingPageIds.size;
     let savedCount = 0;
+    let skippedForLimit = false;
     for (const page of pages) {
       if (!page.id || !page.name || !page.access_token) continue;
+      if (!existingPageIds.has(String(page.id)) && totalPageCount >= planRows[0].max_pages) {
+        skippedForLimit = true;
+        continue;
+      }
       const encrypted = encryptFacebookToken(page.access_token);
       const { rows: savedPages } = await pool.query("INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,page_url,status) VALUES($1,$2,$3,$4,'connected') ON CONFLICT(user_id,page_id) DO UPDATE SET page_name=EXCLUDED.page_name,page_url=EXCLUDED.page_url,status='connected' RETURNING id", [userId,String(page.id),String(page.name),page.link || ("https://www.facebook.com/" + page.id)]);
       const pageRowId = savedPages[0].id;
@@ -375,9 +388,10 @@ app.get("/api/public/facebook/callback", async (req, res) => {
       try { webhookSubscribed = await subscribeFacebookPage(String(page.id),page.access_token); }
       catch (error) { console.error("Facebook Page webhook subscription failed:", error.message); }
       await pool.query("UPDATE chefox.facebook_pages SET webhook_subscribed=$1 WHERE id=$2", [webhookSubscribed,pageRowId]);
+      if (!existingPageIds.has(String(page.id))) { existingPageIds.add(String(page.id)); totalPageCount += 1; }
       savedCount += 1;
     }
-    finish(savedCount ? "connected" : "no_pages");
+    finish(savedCount ? (skippedForLimit ? "page_limit_reached" : "connected") : (skippedForLimit ? "page_limit_reached" : "no_pages"));
   } catch (error) {
     console.error("Facebook OAuth callback failed:", error.message);
     finish("connection_failed");
