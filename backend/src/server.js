@@ -66,7 +66,7 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
   }
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
@@ -455,6 +455,31 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
     }
   }
   res.sendStatus(200);
+});
+
+app.delete("/api/facebook/pages/:id", auth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT p.page_id,s.access_token_ciphertext,s.access_token_iv,s.access_token_auth_tag FROM chefox.facebook_pages p LEFT JOIN chefox.facebook_page_secrets s ON s.page_id=p.id WHERE p.id=$1 AND p.user_id=$2",
+      [req.params.id,req.user.sub],
+    );
+    if (!rows[0]) return fail(res, 404, "Facebook Page not found");
+    if (rows[0].access_token_ciphertext) {
+      try {
+        const accessToken = decryptFacebookToken(rows[0]);
+        const url = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + rows[0].page_id + "/subscribed_apps");
+        url.searchParams.set("access_token", accessToken);
+        await fetch(url, { method: "DELETE", signal: AbortSignal.timeout(8000) });
+      } catch (error) {
+        console.error("Facebook Page unsubscribe failed:", error.message);
+      }
+    }
+    await pool.query("DELETE FROM chefox.facebook_pages WHERE id=$1 AND user_id=$2", [req.params.id,req.user.sub]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Facebook Page disconnect failed:", error.message);
+    fail(res, 500, "Could not disconnect Facebook Page");
+  }
 });
 
 // Customer-owned product catalog.
