@@ -437,3 +437,81 @@ export function LiveSubscriptionPage() {
     </>
   );
 }
+
+export function LiveAnalyticsPage() {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ orders: Order[] }>("/api/orders")
+      .then((result) => { if (active) setOrders(result.orders); })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load sales analytics."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const statuses = ["Pending","Processing","Delivered","Cancelled","Returned"] as const;
+  const topProducts = new Map<string,{ quantity:number; sales:number }>();
+  for (const order of orders) {
+    if (order.status === "Cancelled" || order.status === "Returned") continue;
+    for (const item of order.items) {
+      const current = topProducts.get(item.productName) || { quantity:0,sales:0 };
+      current.quantity += Number(item.quantity);
+      current.sales += Number(item.lineTotal);
+      topProducts.set(item.productName,current);
+    }
+  }
+  return (
+    <>
+      <PageTitle title="Sales analytics" description="Live order performance from your customer workspace." />
+      {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+      {loading ? <p className="text-sm text-muted-foreground">Loading sales analytics…</p> : (
+        <>
+          <div className="grid grid-cols-2 xl:grid-cols-5 gap-3 mb-6">
+            {statuses.map((status) => <div className="metric" key={status}><div className="metric-label">{status} orders</div><div className="metric-value">{orders.filter((order) => order.status === status).length}</div></div>)}
+          </div>
+          <div className="chart-panel mb-6"><h2 className="font-semibold mb-4">Order value by status</h2>{statuses.map((status) => {
+            const total = orders.filter((order) => order.status === status).reduce((sum, order) => sum + Number(order.total),0);
+            return <div key={status} className="flex items-center justify-between gap-4 py-3 border-b last:border-0"><span className="text-sm">{status}</span><b className="text-sm">{money(total)}</b></div>;
+          })}</div>
+          <div className="chart-panel"><h2 className="font-semibold mb-4">Best-selling products</h2>{[...topProducts.entries()].sort((a,b)=>b[1].quantity-a[1].quantity).slice(0,10).map(([name,data])=><div key={name} className="flex items-center justify-between gap-4 py-3 border-b last:border-0"><div><p className="text-sm font-semibold">{name}</p><p className="text-xs text-muted-foreground">{data.quantity} units</p></div><b className="text-sm">{money(data.sales)}</b></div>)}{topProducts.size===0 && <p className="text-sm text-muted-foreground">Product sales will appear after your first order.</p>}</div>
+        </>
+      )}
+    </>
+  );
+}
+
+export function LiveProfitPage() {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ orders: Order[] }>("/api/orders")
+      .then((result) => { if (active) setOrders(result.orders); })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load profit data."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const delivered = orders.filter((order) => order.status === "Delivered");
+  const revenue = delivered.reduce((sum,order)=>sum+Number(order.subtotal),0);
+  const cost = delivered.reduce((sum,order)=>sum+order.items.reduce((itemSum,item)=>itemSum+Number(item.unitCost||0)*Number(item.quantity),0),0);
+  const grossProfit = revenue-cost;
+  return (
+    <>
+      <PageTitle title="Gross profit" description="Delivered sales minus the product cost snapshots saved with each order." />
+      {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+      {loading ? <p className="text-sm text-muted-foreground">Calculating gross profit…</p> : (
+        <>
+          <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-6">
+            <div className="metric"><div className="metric-label">Delivered sales</div><div className="metric-value">{money(revenue)}</div></div>
+            <div className="metric"><div className="metric-label">Product cost</div><div className="metric-value">{money(cost)}</div></div>
+            <div className="metric"><div className="metric-label">Gross profit</div><div className="metric-value">{money(grossProfit)}</div></div>
+            <div className="metric"><div className="metric-label">Gross margin</div><div className="metric-value">{revenue > 0 ? ((grossProfit/revenue)*100).toFixed(1) : "0.0"}%</div></div>
+          </div>
+          <div className="demo-notice">This is gross profit only. Delivery expenses, payment fees, advertising, rent, salaries and return losses are not included yet. Set a realistic unit cost on every product for accurate reporting.</div>
+        </>
+      )}
+    </>
+  );
+}
