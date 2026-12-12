@@ -41,6 +41,12 @@ services:
       N8N_TENANT_WEBHOOK_SECRET: ${N8N_TENANT_WEBHOOK_SECRET:-}
     ports:
       - "127.0.0.1:3001:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   n8n:
     image: n8nio/n8n:latest
