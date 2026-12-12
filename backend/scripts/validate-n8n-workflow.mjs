@@ -17,6 +17,12 @@ const webhook = workflow.nodes.find((node) => node.name === "Tenant Messenger We
 if (webhook?.parameters?.path !== "chefox-tenant-messenger") throw new Error("Unexpected tenant webhook path");
 const createOrderNode = workflow.nodes.find((node) => node.name === "Create Messenger Order");
 if (!createOrderNode?.parameters?.jsonBody?.includes("sourceMessageId")) throw new Error("Messenger order idempotency key is not forwarded to the API");
+if (!createOrderNode?.parameters?.jsonBody?.includes("confirmationMessage")) throw new Error("Raw customer confirmation is not forwarded to the API");
+if (createOrderNode.onError !== "continueRegularOutput") throw new Error("Order validation errors must return a safe Messenger response");
+const promptCode = workflow.nodes.find((node) => node.name === "Build AI Prompt")?.parameters?.jsCode || "";
+if (!/explicitly confirms/i.test(promptCode) || !/pending order/i.test(promptCode)) throw new Error("AI prompt must require explicit confirmation of the pending order");
+const confirmationCode = workflow.nodes.find((node) => node.name === "Build Order Confirmation")?.parameters?.jsCode || "";
+if (!confirmationCode.includes("delivery_fee") || !confirmationCode.includes("Subtotal:")) throw new Error("Messenger order confirmation must show the merchant delivery fee and subtotal");
 for (const name of ["Get Customer Products","Get Conversation Context","Create Messenger Order","Save Conversation Context","Send Messenger Reply"]) {
   if (!names.has(name)) throw new Error("Missing required workflow node: " + name);
 }
