@@ -32,10 +32,10 @@ const fakeResend = createServer(async (request,response) => {
   response.end('{"error":"unauthorized"}');
 });
 
-function startApi(port) {
+function startApi(port, extraEnv = {}) {
   const child = spawn(process.execPath, ['src/server.js'], {
     cwd: backendDir,
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, ...extraEnv, PORT: String(port) },
     stdio: 'inherit',
   });
   children.add(child);
@@ -112,8 +112,8 @@ async function verifySchema(label) {
   for (const name of ['products','orders','order_items','facebook_page_secrets','messenger_conversations','facebook_message_events','ai_usage_events','support_requests']) if (!tableNames.has(name)) throw new Error(`${label}: missing ${name} table`);
 }
 
-async function apiRequest(path, { method = 'GET', cookie, body, internalKey } = {}) {
-  const response = await fetch(`http://127.0.0.1:3001${path}`, {
+async function apiRequest(path, { method = 'GET', cookie, body, internalKey, port = 3001 } = {}) {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
     method,
     headers: {
       Origin: 'http://localhost:8080',
@@ -192,6 +192,11 @@ async function verifyCustomerWorkflows() {
   if (accountOverview.response.status !== 200 || accountOverview.data.paymentNumbers?.bkash !== '01700000000' || accountOverview.data.paymentNumbers?.nagad !== '01800000000') {
     throw new Error('Customer checkout did not receive the configured merchant payment destinations');
   }
+  const unavailableMethod = await apiRequest('/api/subscriptions', {
+    method: 'POST', cookie, port: 3002,
+    body: { planId: (await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1")).rows[0].id, billingCycle: 'monthly', paymentMethod: 'nagad', senderNumber: '01712345678', transactionId: 'CI-NAGAD-OFF-' + unique },
+  });
+  if (unavailableMethod.response.status !== 503) throw new Error('Subscription API accepted a payment method without a configured merchant destination');
 
   const starterPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1");
   const payment = await apiRequest('/api/subscriptions', {
@@ -719,7 +724,7 @@ await new Promise((resolve) => fakeResend.listen(9998, '127.0.0.1', resolve));
 try {
   // Start two API instances together to exercise the PostgreSQL advisory lock.
   const first = startApi(3001);
-  const second = startApi(3002);
+  const second = startApi(3002, { PAYMENT_NAGAD_NUMBER: '' });
   await Promise.all([
     waitForHealth(first, 3001, 'first'),
     waitForHealth(second, 3002, 'second'),
