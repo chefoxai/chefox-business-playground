@@ -1265,7 +1265,12 @@ app.post("/internal/tenant/products", async (req, res) => {
   try {
     const { rows } = await pool.query("SELECT id,name,sku,category,description,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND EXISTS (SELECT 1 FROM chefox.subscriptions s WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now()) ORDER BY name LIMIT 200", [userId]);
     const { rows: planRows } = await pool.query("SELECT p.slug FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1", [userId]);
-    res.json({ products: rows, planSlug: planRows[0]?.slug || null });
+    const { rows: settingsRows } = await pool.query("SELECT delivery_fee_bdt,free_delivery_threshold_bdt FROM chefox.store_settings WHERE user_id=$1 LIMIT 1", [userId]);
+    res.json({
+      products: rows,
+      planSlug: planRows[0]?.slug || null,
+      storeSettings: settingsRows[0] || { delivery_fee_bdt: 0, free_delivery_threshold_bdt: null },
+    });
   } catch (error) {
     console.error("Internal product lookup failed:", error.message);
     fail(res, 500, "Could not load customer products");
