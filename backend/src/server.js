@@ -703,9 +703,16 @@ app.patch("/api/orders/:id", auth, async (req, res) => {
       await client.query("ROLLBACK");
       return fail(res, 404, "Order not found");
     }
-    if (current.status === "Returned" && status !== "Returned") {
+    const transitions = {
+      Pending: ["Pending","Processing","Cancelled"],
+      Processing: ["Pending","Processing","Delivered","Cancelled"],
+      Delivered: ["Delivered","Returned"],
+      Cancelled: ["Cancelled","Pending","Processing"],
+      Returned: ["Returned"],
+    };
+    if (!transitions[current.status]?.includes(status)) {
       await client.query("ROLLBACK");
-      return fail(res, 409, "A returned order cannot be reopened automatically; inspect and restock items first");
+      return fail(res, 409, "This order status transition is not allowed. Returned orders are final; delivered orders must be marked Returned, not Cancelled.");
     }
 
     if (status === "Cancelled" && current.status !== "Cancelled" && current.stock_reserved) {
