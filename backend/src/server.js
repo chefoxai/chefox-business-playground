@@ -1,10 +1,10 @@
 import express from "express";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import pg from "pg";
 import {
-  randomBytes, scrypt as scryptCallback, timingSafeEqual,
+  randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual,
   createHmac,
 } from "node:crypto";
 import { promisify } from "node:util";
@@ -276,6 +276,194 @@ app.post("/api/subscriptions", auth, async (req, res) => {
   } finally { client.release(); }
 });
 
+// Customer-owned product catalog.
+app.get("/api/products", auth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT id,name,sku,category,description,price,stock,active,created_at,updated_at FROM chefox.products WHERE user_id=$1 AND active=true ORDER BY created_at DESC",
+      [req.user.sub],
+    );
+    res.json({ products: rows });
+  } catch (error) {
+    console.error("Product list failed:", error.message);
+    fail(res, 500, "Could not load products");
+  }
+});
+
+app.post("/api/products", auth, async (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  const sku = String(req.body?.sku || "").trim() || null;
+  const category = String(req.body?.category || "General").trim().slice(0, 80) || "General";
+  const description = String(req.body?.description || "").trim().slice(0, 1000) || null;
+  const price = Number(req.body?.price);
+  const stock = Number(req.body?.stock ?? 0);
+  if (name.length < 1 || name.length > 120) return fail(res, 400, "Enter a product name");
+  if (!Number.isFinite(price) || price <= 0 || price > 999999999) return fail(res, 400, "Enter a valid product price");
+  if (!Number.isInteger(stock) || stock < 0 || stock > 10000000) return fail(res, 400, "Enter a valid stock quantity");
+  if (sku && sku.length > 80) return fail(res, 400, "SKU is too long");
+  try {
+    const { rows } = await pool.query(
+      "INSERT INTO chefox.products(user_id,name,sku,category,description,price,stock) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,sku,category,description,price,stock,active,created_at,updated_at",
+      [req.user.sub,name,sku,category,description,price,stock],
+    );
+    res.status(201).json({ product: rows[0] });
+  } catch (error) {
+    if (error.code === "23505") return fail(res, 409, "This SKU is already used in your catalog");
+    console.error("Product create failed:", error.message);
+    fail(res, 500, "Could not create product");
+  }
+});
+
+app.patch("/api/products/:id", auth, async (req, res) => {
+  const name = req.body?.name === undefined ? null : String(req.body.name).trim();
+  const category = req.body?.category === undefined ? null : String(req.body.category).trim();
+  const description = req.body?.description === undefined ? null : String(req.body.description).trim();
+  const sku = req.body?.sku === undefined ? null : (String(req.body.sku).trim() || null);
+  const price = req.body?.price === undefined ? null : Number(req.body.price);
+  const stock = req.body?.stock === undefined ? null : Number(req.body.stock);
+  if (name !== null && (name.length < 1 || name.length > 120)) return fail(res, 400, "Enter a valid product name");
+  if (price !== null && (!Number.isFinite(price) || price <= 0 || price > 999999999)) return fail(res, 400, "Enter a valid product price");
+  if (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 10000000)) return fail(res, 400, "Enter a valid stock quantity");
+  if (sku !== null && sku.length > 80) return fail(res, 400, "SKU is too long");
+  try {
+    const { rows } = await pool.query(
+      "UPDATE chefox.products SET name=COALESCE($1,name),sku=CASE WHEN $2 THEN $3 ELSE sku END,category=COALESCE($4,category),description=CASE WHEN $5 THEN $6 ELSE description END,price=COALESCE($7,price),stock=COALESCE($8,stock),updated_at=now() WHERE id=$9 AND user_id=$10 AND active=true RETURNING id,name,sku,category,description,price,stock,active,created_at,updated_at",
+      [name,req.body?.sku !== undefined,sku,category,req.body?.description !== undefined,description,price,stock,req.params.id,req.user.sub],
+    );
+    if (!rows[0]) return fail(res, 404, "Product not found");
+    res.json({ product: rows[0] });
+  } catch (error) {
+    if (error.code === "23505") return fail(res, 409, "This SKU is already used in your catalog");
+    console.error("Product update failed:", error.message);
+    fail(res, 500, "Could not update product");
+  }
+});
+
+app.delete("/api/products/:id", auth, async (req, res) => {
+  try {
+    const { rowCount } = await pool.query(
+      "UPDATE chefox.products SET active=false,updated_at=now() WHERE id=$1 AND user_id=$2 AND active=true",
+      [req.params.id,req.user.sub],
+    );
+    if (!rowCount) return fail(res, 404, "Product not found");
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Product archive failed:", error.message);
+    fail(res, 500, "Could not archive product");
+  }
+});
+
+// Orders and order items are always scoped to the authenticated customer.
+app.get("/api/orders", auth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT o.id,o.order_number,o.customer_name,o.customer_phone,o.delivery_address,o.channel,o.status,
+        o.subtotal,o.delivery_fee,o.total,o.notes,o.created_at,o.updated_at,
+        COALESCE(json_agg(json_build_object('id',i.id,'productId',i.product_id,'productName',i.product_name,'sku',i.sku,'unitPrice',i.unit_price,'quantity',i.quantity,'lineTotal',i.line_total)) FILTER (WHERE i.id IS NOT NULL),'[]'::json) AS items
+       FROM chefox.orders o LEFT JOIN chefox.order_items i ON i.order_id=o.id
+       WHERE o.user_id=$1 GROUP BY o.id ORDER BY o.created_at DESC LIMIT 500`,
+      [req.user.sub],
+    );
+    res.json({ orders: rows });
+  } catch (error) {
+    console.error("Order list failed:", error.message);
+    fail(res, 500, "Could not load orders");
+  }
+});
+
+app.post("/api/orders", auth, async (req, res) => {
+  const customerName = String(req.body?.customerName || "").trim();
+  const customerPhone = String(req.body?.customerPhone || "").trim();
+  const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
+  const channel = String(req.body?.channel || "manual");
+  const notes = String(req.body?.notes || "").trim().slice(0, 1000) || null;
+  const deliveryFee = Number(req.body?.deliveryFee ?? 0);
+  const rawItems = req.body?.items;
+  if (customerName.length < 1 || customerName.length > 120) return fail(res, 400, "Enter the customer name");
+  if (!/^01[3-9][0-9]{8}$/.test(customerPhone)) return fail(res, 400, "Enter a valid Bangladesh mobile number");
+  if (deliveryAddress.length < 5 || deliveryAddress.length > 500) return fail(res, 400, "Enter a delivery address");
+  if (!["manual","messenger","website"].includes(channel)) return fail(res, 400, "Invalid order channel");
+  if (!Number.isFinite(deliveryFee) || deliveryFee < 0 || deliveryFee > 999999) return fail(res, 400, "Enter a valid delivery fee");
+  if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 30) return fail(res, 400, "Add at least one product to the order");
+  const quantities = new Map();
+  for (const item of rawItems) {
+    const productId = String(item?.productId || "");
+    const quantity = Number(item?.quantity);
+    if (!/^[0-9a-f-]{36}$/i.test(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000) {
+      return fail(res, 400, "Order contains an invalid product or quantity");
+    }
+    quantities.set(productId,(quantities.get(productId)||0)+quantity);
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const productIds = [...quantities.keys()];
+    const { rows: catalog } = await client.query(
+      "SELECT id,name,sku,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE",
+      [req.user.sub,productIds],
+    );
+    if (catalog.length !== productIds.length) {
+      await client.query("ROLLBACK");
+      return fail(res, 400, "One or more products are unavailable");
+    }
+    const productMap = new Map(catalog.map((p) => [p.id,p]));
+    const lines = [];
+    let subtotal = 0;
+    for (const [productId,quantity] of quantities) {
+      const product = productMap.get(productId);
+      if (product.stock < quantity) {
+        await client.query("ROLLBACK");
+        return fail(res, 409, "Insufficient stock for " + product.name);
+      }
+      const unitPrice = Number(product.price);
+      const lineTotal = Number((unitPrice * quantity).toFixed(2));
+      subtotal = Number((subtotal + lineTotal).toFixed(2));
+      lines.push({ product,quantity,unitPrice,lineTotal });
+    }
+    const total = Number((subtotal + deliveryFee).toFixed(2));
+    const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
+    const { rows: orderRows } = await client.query(
+      "INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,order_number,status,subtotal,delivery_fee,total,created_at",
+      [req.user.sub,orderNumber,customerName,customerPhone,deliveryAddress,channel,subtotal,deliveryFee,total,notes],
+    );
+    const order = orderRows[0];
+    for (const line of lines) {
+      await client.query(
+        "INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7)",
+        [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.quantity,line.lineTotal],
+      );
+      await client.query(
+        "UPDATE chefox.products SET stock=stock-$1,updated_at=now() WHERE id=$2 AND user_id=$3",
+        [line.quantity,line.product.id,req.user.sub],
+      );
+    }
+    await client.query("COMMIT");
+    res.status(201).json({ order: { ...order,customer_name:customerName,customer_phone:customerPhone,delivery_address:deliveryAddress,channel,items:lines.map((line)=>({productId:line.product.id,productName:line.product.name,quantity:line.quantity,unitPrice:line.unitPrice,lineTotal:line.lineTotal})) } });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Order create failed:", error.message);
+    fail(res, 500, "Could not create order");
+  } finally {
+    client.release();
+  }
+});
+
+app.patch("/api/orders/:id", auth, async (req, res) => {
+  const status = String(req.body?.status || "");
+  if (!["Pending","Processing","Delivered","Cancelled","Returned"].includes(status)) return fail(res, 400, "Invalid order status");
+  try {
+    const { rows } = await pool.query(
+      "UPDATE chefox.orders SET status=$1,updated_at=now() WHERE id=$2 AND user_id=$3 RETURNING id,order_number,status,updated_at",
+      [status,req.params.id,req.user.sub],
+    );
+    if (!rows[0]) return fail(res, 404, "Order not found");
+    res.json({ order: rows[0] });
+  } catch (error) {
+    console.error("Order status update failed:", error.message);
+    fail(res, 500, "Could not update order");
+  }
+});
+
 app.get("/api/admin/overview", auth, admin, async (_req, res) => {
   try {
     const [profiles, subscriptions, pages] = await Promise.all([
@@ -314,13 +502,14 @@ app.patch("/api/admin/pages/:id", auth, admin, async (req, res) => {
 app.use((_req, res) => fail(res, 404, "Not found"));
 const currentDir = dirname(fileURLToPath(import.meta.url));
 async function runMigrations() {
-  const migrationPath = resolve(currentDir, "../migrations/001_chefox_core.sql");
-  const migrationSql = await readFile(migrationPath, "utf8");
+  const migrationDir = resolve(currentDir, "../migrations");
+  const migrationFiles = (await readdir(migrationDir))
+    .filter((name) => /^\\d+_[a-z0-9_-]+\\.sql$/.test(name))
+    .sort();
   const client = await pool.connect();
   let lockAcquired = false;
   try {
-    // A session-level advisory lock prevents two API replicas from applying
-    // the same schema migration concurrently.
+    // Serialize migration execution across API replicas.
     await client.query("SELECT pg_advisory_lock(hashtext('chefox-api-migrations'))");
     lockAcquired = true;
     await client.query("BEGIN");
@@ -329,24 +518,31 @@ async function runMigrations() {
       version text PRIMARY KEY,
       applied_at timestamptz NOT NULL DEFAULT now()
     )`);
-    const { rows } = await client.query(
-      "SELECT version FROM chefox.schema_migrations WHERE version=$1",
-      ["001_chefox_core"],
-    );
-    if (rows.length === 0) {
-      await client.query(migrationSql);
-      await client.query(
-        "INSERT INTO chefox.schema_migrations(version) VALUES($1)",
-        ["001_chefox_core"],
-      );
-      console.log("Applied database migration 001_chefox_core");
-    } else {
-      console.log("Database migration 001_chefox_core already applied");
-    }
     await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
+
+    for (const fileName of migrationFiles) {
+      const version = fileName.replace(/\\.sql$/, "");
+      const migrationSql = await readFile(resolve(migrationDir, fileName), "utf8");
+      await client.query("BEGIN");
+      try {
+        const { rows } = await client.query(
+          "SELECT version FROM chefox.schema_migrations WHERE version=$1",
+          [version],
+        );
+        if (rows.length === 0) {
+          await client.query(migrationSql);
+          await client.query(
+            "INSERT INTO chefox.schema_migrations(version) VALUES($1)",
+            [version],
+          );
+          console.log("Applied database migration " + version);
+        }
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      }
+    }
   } finally {
     if (lockAcquired) {
       await client.query("SELECT pg_advisory_unlock(hashtext('chefox-api-migrations'))").catch(() => {});
