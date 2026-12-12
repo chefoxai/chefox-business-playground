@@ -105,12 +105,21 @@ async function verifyCustomerWorkflows() {
     [signup.data.user.id,starterPlan.rows[0].id,'CI-'+unique],
   );
 
+  await pool.query("UPDATE chefox.plans SET max_products=1 WHERE slug='starter'");
   const product = await apiRequest('/api/products', {
     method: 'POST',
     cookie,
     body: { name: 'CI inventory item', sku: `CI-${unique}`, category: 'Testing', price: 100, costPrice: 60, stock: 5 },
   });
   if (product.response.status !== 201) throw new Error('Product creation API failed: ' + JSON.stringify(product.data));
+  const overLimitProduct = await apiRequest('/api/products', {
+    method: 'POST',
+    cookie,
+    body: { name: 'Second CI item', sku: `CI-SECOND-${unique}`, category: 'Testing', price: 50, costPrice: 20, stock: 2 },
+  });
+  if (overLimitProduct.response.status !== 403) throw new Error('Starter product limit was not enforced');
+  await pool.query("UPDATE chefox.plans SET max_products=100 WHERE slug='starter'");
+
 
   const order = await apiRequest('/api/orders', {
     method: 'POST',
