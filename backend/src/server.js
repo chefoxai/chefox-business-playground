@@ -536,6 +536,7 @@ app.post("/api/subscriptions", auth, async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(String(planId || ""))) return fail(res, 400, "Choose a valid package");
   if (!["monthly","yearly"].includes(billingCycle)) return fail(res, 400, "Choose a billing cycle");
   if (!["bkash","nagad"].includes(paymentMethod)) return fail(res, 400, "Choose bKash or Nagad");
+  if (!paymentNumbers[paymentMethod]) return fail(res, 503, `${paymentMethod === "bkash" ? "bKash" : "Nagad"} payments are not configured yet. Please contact Chefox AI support.`);
   if (!/^01[3-9][0-9]{8}$/.test(String(senderNumber || ""))) return fail(res, 400, "Enter a valid Bangladesh mobile number");
   const tx = String(transactionId || "").trim().toUpperCase();
   if (tx.length < 4 || tx.length > 40) return fail(res, 400, "Enter a valid transaction ID");
