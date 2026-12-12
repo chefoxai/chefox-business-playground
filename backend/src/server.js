@@ -278,13 +278,14 @@ app.get("/api/auth/me", auth, async (req, res) => {
 app.get("/api/account/overview", auth, async (req, res) => {
   try {
     const userId = req.user.sub;
-    const [profile, subscriptions, pages, plans] = await Promise.all([
+    const [profile, subscriptions, pages, plans, usage] = await Promise.all([
       pool.query("SELECT id,full_name,username,email,created_at FROM chefox.users WHERE id=$1", [userId]),
       pool.query("SELECT s.id,s.billing_cycle,s.amount_bdt,s.payment_method,s.sender_number,s.transaction_id,CASE WHEN s.status='active' AND s.current_period_end<=now() THEN 'expired' ELSE s.status END AS status,s.admin_note,s.created_at,s.current_period_start,s.current_period_end,json_build_object('name',p.name,'slug',p.slug) AS plans FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 ORDER BY s.created_at DESC LIMIT 30", [userId]),
       pool.query("SELECT id,page_id,page_name,page_url,status,webhook_subscribed,connected_at FROM chefox.facebook_pages WHERE user_id=$1 ORDER BY connected_at DESC LIMIT 30", [userId]),
-      pool.query("SELECT id,slug,name,monthly_price_bdt,yearly_price_bdt FROM chefox.plans WHERE active=true ORDER BY monthly_price_bdt"),
+      pool.query("SELECT id,slug,name,monthly_price_bdt,yearly_price_bdt,max_pages,max_products,monthly_ai_messages FROM chefox.plans WHERE active=true ORDER BY monthly_price_bdt"),
+      pool.query("SELECT (SELECT count(*)::int FROM chefox.products WHERE user_id=$1 AND active=true) AS products,(SELECT count(*)::int FROM chefox.facebook_pages WHERE user_id=$1) AS pages,(SELECT count(*)::int FROM chefox.facebook_message_events e JOIN chefox.facebook_pages p ON p.id=e.page_record_id WHERE p.user_id=$1 AND e.received_at>=date_trunc('month',now())) AS monthly_ai_messages", [userId]),
     ]);
-    res.json({ profile: profile.rows[0], subscriptions: subscriptions.rows, pages: pages.rows, plans: plans.rows, isAdmin: req.user.role === "admin" });
+    res.json({ profile: profile.rows[0], subscriptions: subscriptions.rows, pages: pages.rows, plans: plans.rows, usage: usage.rows[0], isAdmin: req.user.role === "admin" });
   } catch (error) { console.error(error); fail(res, 500, "Could not load account overview"); }
 });
 
