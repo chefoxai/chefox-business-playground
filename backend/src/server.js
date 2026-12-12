@@ -802,7 +802,7 @@ app.post("/internal/tenant/send-message", async (req, res) => {
   }
   try {
     const { rows } = await pool.query(
-      "SELECT p.page_id,s.access_token_ciphertext,s.access_token_iv,s.access_token_auth_tag FROM chefox.facebook_pages p JOIN chefox.facebook_page_secrets s ON s.page_id=p.id WHERE p.id=$1 AND p.status IN ('connected','automation_active') AND p.webhook_subscribed=true",
+      "SELECT p.page_id,s.access_token_ciphertext,s.access_token_iv,s.access_token_auth_tag FROM chefox.facebook_pages p JOIN chefox.facebook_page_secrets s ON s.page_id=p.id WHERE p.id=$1 AND p.status IN ('connected','automation_active') AND p.webhook_subscribed=true AND EXISTS (SELECT 1 FROM chefox.subscriptions sub WHERE sub.user_id=p.user_id AND sub.status='active' AND sub.current_period_end>now())",
       [pageRecordId],
     );
     if (!rows[0]) return fail(res, 404, "Connected Facebook Page not found");
