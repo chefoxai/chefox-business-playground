@@ -19,6 +19,8 @@ const sessionCookieName = "chefox_session";
 const cookieSecure = process.env.COOKIE_SECURE !== "false";
 
 app.disable("x-powered-by");
+// Nginx is the single trusted reverse proxy in front of this API.
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "32kb" }));
 
 // Small per-process throttles for public credential endpoints. For a multi-instance
@@ -26,7 +28,7 @@ app.use(express.json({ limit: "32kb" }));
 const authAttempts = new Map();
 const AUTH_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_MAX_ATTEMPTS = 10;
-function authRateLimit(keyForRequest) {
+function authRateLimit(keyForRequest, maxAttempts = AUTH_MAX_ATTEMPTS) {
   return (req, res, next) => {
     const key = String((req.ip || "unknown") + ":" + (keyForRequest(req) || "unknown")).slice(0, 300);
     const now = Date.now();
@@ -41,7 +43,7 @@ function authRateLimit(keyForRequest) {
       entry = { count: 0, resetAt: now + AUTH_WINDOW_MS };
       authAttempts.set(key, entry);
     }
-    if (entry.count >= AUTH_MAX_ATTEMPTS) {
+    if (entry.count >= maxAttempts) {
       res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
       return fail(res, 429, "Too many attempts. Please try again later.");
     }
@@ -172,7 +174,10 @@ app.get("/api/plans", async (_req, res) => {
   } catch (error) { console.error(error); fail(res, 500, "Could not load packages"); }
 });
 
-app.post("/api/auth/signup", authRateLimit((req) => "signup:" + String(req.body?.email || "").trim().toLowerCase()), async (req, res) => {
+app.post("/api/auth/signup",
+  authRateLimit(() => "signup-ip", 30),
+  authRateLimit((req) => "signup:" + String(req.body?.email || "").trim().toLowerCase(), 10),
+  async (req, res) => {
   const fullName = String(req.body?.fullName || "").trim();
   const username = String(req.body?.username || "").trim().toLowerCase();
   const email = String(req.body?.email || "").trim().toLowerCase();
@@ -198,7 +203,10 @@ app.post("/api/auth/signup", authRateLimit((req) => "signup:" + String(req.body?
   }
 });
 
-app.post("/api/auth/login", authRateLimit((req) => "login:" + String(req.body?.identifier || "").trim().toLowerCase()), async (req, res) => {
+app.post("/api/auth/login",
+  authRateLimit(() => "login-ip", 60),
+  authRateLimit((req) => "login:" + String(req.body?.identifier || "").trim().toLowerCase(), 10),
+  async (req, res) => {
   const identifier = String(req.body?.identifier || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
   if (!identifier || !password) return fail(res, 400, "Enter your username/email and password");
