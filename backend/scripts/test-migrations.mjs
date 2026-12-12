@@ -258,6 +258,14 @@ async function verifyCustomerWorkflows() {
   });
   if (crossTenantContext.response.status !== 404) throw new Error('Cross-customer Messenger context write was not blocked');
 
+  const disconnected = await apiRequest('/api/facebook/pages/' + encodeURIComponent(pageRecordId), {
+    method: 'DELETE',
+    cookie,
+  });
+  if (disconnected.response.status !== 200) throw new Error('Customer could not disconnect their Facebook Page');
+  const removedPage = await pool.query("SELECT id FROM chefox.facebook_pages WHERE id=$1", [pageRecordId]);
+  if (removedPage.rows.length !== 0) throw new Error('Disconnected Page record was not deleted');
+
   const unauthorizedInternal = await apiRequest('/internal/tenant/products', {
     method: 'POST',
     internalKey: 'incorrect-internal-key',
