@@ -321,9 +321,9 @@ async function verifyCustomerWorkflows() {
   const retriedStatus = await pool.query("SELECT status FROM chefox.facebook_message_events WHERE message_id=$1", ['ci-quota-'+unique]);
   if (retriedStatus.rows[0]?.status !== 'forwarded') throw new Error('Retried Messenger event was not marked forwarded');
 
-  // Concurrent Meta deliveries must reserve the last monthly AI slot only once.
-  await pool.query("DELETE FROM chefox.ai_usage_events WHERE user_id=$1", [signup.data.user.id]);
-  await pool.query("UPDATE chefox.plans SET monthly_ai_messages=1 WHERE slug='starter'");
+  // Concurrent Meta deliveries must reserve the final available monthly AI slot only once.
+  // Two successful usage rows already exist for this customer at this point.
+  await pool.query("UPDATE chefox.plans SET monthly_ai_messages=3 WHERE slug='starter'");
   const concurrentWebhookIds = ['ci-concurrent-a-'+unique,'ci-concurrent-b-'+unique];
   const concurrentWebhookResponses = await Promise.all(concurrentWebhookIds.map(async (messageId) => {
     const payload = JSON.stringify({
