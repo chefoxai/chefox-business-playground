@@ -881,8 +881,9 @@ app.post("/internal/tenant/orders", async (req, res) => {
   try {
     await client.query("BEGIN");
     const { rows: pageRows } = await client.query("SELECT id FROM chefox.facebook_pages WHERE id=$1 AND user_id=$2 AND status IN ('connected','automation_active') AND webhook_subscribed=true FOR UPDATE", [pageRecordId,userId]);
-    const { rows: activeSubscriptions } = await client.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' AND current_period_end>now() LIMIT 1", [userId]);
+    const { rows: activeSubscriptions } = await client.query("SELECT p.slug FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1", [userId]);
     if (!activeSubscriptions[0]) { await client.query("ROLLBACK"); return fail(res, 403, "Customer subscription is not active"); }
+    if (activeSubscriptions[0].slug === "starter") { await client.query("ROLLBACK"); return fail(res, 403, "Messenger order automation requires the Business or Premium package"); }
     if (!pageRows[0]) { await client.query("ROLLBACK"); return fail(res, 404, "Connected Facebook Page not found"); }
     const productIds = [...quantities.keys()];
     const { rows: catalog } = await client.query("SELECT id,name,sku,price,cost_price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE", [userId,productIds]);
