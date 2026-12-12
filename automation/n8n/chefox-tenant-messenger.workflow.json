@@ -94,20 +94,21 @@
       "parameters": {
         "method": "POST",
         "url": "https://generativelanguage.googleapis.com/v1beta/models/REPLACE_WITH_SUPPORTED_GEMINI_MODEL:generateContent",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "key",
-              "value": "REPLACE_WITH_GEMINI_API_KEY"
-            }
-          ]
-        },
+        "sendQuery": false,
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { contents: [{ parts: [{ text: $json.prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 500, responseMimeType: 'application/json' } } }}",
         "options": {
           "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "REPLACE_WITH_GEMINI_API_KEY"
+            }
+          ]
         }
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1005",
