@@ -19,11 +19,11 @@ function Legal({ kicker, title, sections }: { kicker: string; title: string; sec
 export function PrivacyPage() {
   return (
     <Legal kicker="Privacy" title="Privacy Policy" sections={[
-      { h: "What we collect", p: "Your name, username, email address, package payment details (bKash/Nagad sender number and transaction ID) and the Facebook Pages you choose to connect." },
-      { h: "Facebook Pages", p: "Pages connect through Facebook’s official login. We never collect your Facebook password. Page access is stored securely on our servers and used only to automate the Pages you connected." },
-      { h: "How we use it", p: "To run your account, verify payments, activate your package and provide automation for your connected Pages." },
-      { h: "Sharing", p: "We do not sell your information. It is shared only with the services required to run the platform, such as Meta for Page automation." },
-      { h: "Your choices", p: "You can disconnect a Facebook Page or ask us to delete your account at any time through the Contact page." },
+      { h: "What we collect", p: "Your name, username, email address, package payment details (bKash/Nagad sender number and transaction ID), connected Facebook Page details, product catalog, order and delivery details, and Messenger message text and sender identifiers received by connected Pages." },
+      { h: "Facebook Pages", p: "Pages connect through Facebook’s official login. We never collect your Facebook password. Page access tokens are encrypted with AES-256-GCM before being stored and are used server-side only for the Pages you authorize. Verified incoming Messenger text and sender identifiers are stored in your workspace activity history." },
+      { h: "How we use it", p: "To run your account, verify payments, enforce package limits, manage products and orders, and provide automation for your connected Pages. When the AI workflow is enabled, incoming message text and relevant product information are sent through the configured n8n workflow to Google Gemini to draft a reply. The reply is sent through Meta’s Graph API." },
+      { h: "Sharing", p: "We do not sell your information. Data is shared only with services required for the features you enable, including Meta for Page messaging and Google for AI response generation. The n8n workflow is self-hosted by Chefox. Do not use the service to process highly sensitive personal information." },
+      { h: "Your choices", p: "Self-service Page disconnection and account deletion are not yet available. You may request disconnection or deletion from Chefox support. We retain account, order and message records while needed to provide the service; a fully automated retention schedule is not yet configured." },
     ]} />
   );
 }
