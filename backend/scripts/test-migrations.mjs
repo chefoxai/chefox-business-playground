@@ -78,6 +78,12 @@ async function verifyCustomerWorkflows() {
   const cookie = signup.response.headers.get('set-cookie')?.split(';', 1)[0];
   if (!cookie) throw new Error('Signup did not issue an HttpOnly session cookie');
 
+  const starterPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1");
+  await pool.query(
+    "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status,current_period_start,current_period_end) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'active',now(),now()+interval '1 month')",
+    [signup.data.user.id,starterPlan.rows[0].id,'CI-'+unique],
+  );
+
   const product = await apiRequest('/api/products', {
     method: 'POST',
     cookie,
@@ -172,11 +178,6 @@ async function verifyCustomerWorkflows() {
   });
   if (forbiddenUpdate.response.status !== 404) throw new Error('Cross-customer product update was not blocked');
 
-  const starterPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1");
-  await pool.query(
-    "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status,current_period_start,current_period_end) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'active',now(),now()+interval '1 month')",
-    [signup.data.user.id,starterPlan.rows[0].id,'CI-'+unique],
-  );
   const adminSignup = await apiRequest('/api/auth/signup', {
     method: 'POST',
     body: {
