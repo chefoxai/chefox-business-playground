@@ -102,6 +102,28 @@ async function verifyCustomerWorkflows() {
   const savedProduct = inventory.data.products?.find((item) => item.id === product.data.product.id);
   if (!savedProduct || savedProduct.stock !== 3) throw new Error('Order did not decrement inventory correctly');
 
+  const cancelled = await apiRequest('/api/orders/' + encodeURIComponent(order.data.order.id), {
+    method: 'PATCH',
+    cookie,
+    body: { status: 'Cancelled' },
+  });
+  if (cancelled.response.status !== 200) throw new Error('Order cancellation failed');
+  const restoredInventory = await apiRequest('/api/products', { cookie });
+  if (restoredInventory.data.products?.find((item) => item.id === product.data.product.id)?.stock !== 5) {
+    throw new Error('Cancelling an order did not restore reserved inventory');
+  }
+
+  const reopened = await apiRequest('/api/orders/' + encodeURIComponent(order.data.order.id), {
+    method: 'PATCH',
+    cookie,
+    body: { status: 'Processing' },
+  });
+  if (reopened.response.status !== 200) throw new Error('Cancelled order could not be safely reopened');
+  const reservedAgain = await apiRequest('/api/products', { cookie });
+  if (reservedAgain.data.products?.find((item) => item.id === product.data.product.id)?.stock !== 3) {
+    throw new Error('Reopening an order did not reserve inventory again');
+  }
+
   const insufficient = await apiRequest('/api/orders', {
     method: 'POST',
     cookie,
@@ -113,6 +135,19 @@ async function verifyCustomerWorkflows() {
     },
   });
   if (insufficient.response.status !== 409) throw new Error('Insufficient inventory was not rejected');
+
+  const returned = await apiRequest('/api/orders/' + encodeURIComponent(order.data.order.id), {
+    method: 'PATCH',
+    cookie,
+    body: { status: 'Returned' },
+  });
+  if (returned.response.status !== 200) throw new Error('Returned order status update failed');
+  const reopenedReturned = await apiRequest('/api/orders/' + encodeURIComponent(order.data.order.id), {
+    method: 'PATCH',
+    cookie,
+    body: { status: 'Processing' },
+  });
+  if (reopenedReturned.response.status !== 409) throw new Error('Returned order was reopened without inspection');
 
   const secondSignup = await apiRequest('/api/auth/signup', {
     method: 'POST',
