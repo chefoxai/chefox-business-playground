@@ -1407,6 +1407,30 @@ app.post("/internal/tenant/orders", async (req, res) => {
     const { rows: activeSubscriptions } = await client.query("SELECT p.slug FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1", [userId]);
     if (!activeSubscriptions[0]) { await client.query("ROLLBACK"); return fail(res, 403, "Customer subscription is not active"); }
     if (activeSubscriptions[0].slug === "starter") { await client.query("ROLLBACK"); return fail(res, 403, "Messenger order automation requires the Business or Premium package"); }
+    const { rows: conversationRows } = await client.query(
+      "SELECT context FROM chefox.messenger_conversations WHERE user_id=$1 AND page_record_id=$2 AND sender_id=$3 FOR UPDATE",
+      [userId,pageRecordId,senderId],
+    );
+    const pendingOrder = conversationRows[0]?.context?.pendingOrder;
+    const pendingItems = Array.isArray(pendingOrder?.items) ? pendingOrder.items : [];
+    const pendingQuantities = new Map();
+    for (const item of pendingItems) {
+      const productId = String(item?.productId || "");
+      const quantity = Number(item?.quantity);
+      if (!productId || !Number.isInteger(quantity) || quantity < 1) continue;
+      pendingQuantities.set(productId,(pendingQuantities.get(productId)||0)+quantity);
+    }
+    const requestedEntries = [...quantities.entries()].sort(([a],[b]) => a.localeCompare(b));
+    const pendingEntries = [...pendingQuantities.entries()].sort(([a],[b]) => a.localeCompare(b));
+    const sameItems = requestedEntries.length === pendingEntries.length && requestedEntries.every(([id,qty],index) => pendingEntries[index]?.[0] === id && pendingEntries[index]?.[1] === qty);
+    const sameCustomer = pendingOrder
+      && String(pendingOrder.customerName || "").trim().toLowerCase() === customerName.toLowerCase()
+      && String(pendingOrder.customerPhone || "").replace(/\\D/g,"") === customerPhone.replace(/\\D/g,"")
+      && String(pendingOrder.deliveryAddress || "").trim().toLowerCase() === deliveryAddress.toLowerCase();
+    if (!sameCustomer || !sameItems) {
+      await client.query("ROLLBACK");
+      return fail(res, 409, "A matching customer-confirmed pending order was not found. Ask the customer to review and confirm the latest order details.");
+    }
     const productIds = [...quantities.keys()];
     const { rows: catalog } = await client.query("SELECT id,name,sku,price,cost_price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE", [userId,productIds]);
     if (catalog.length !== productIds.length) { await client.query("ROLLBACK"); return fail(res, 400, "One or more products are unavailable"); }
@@ -1433,7 +1457,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
       await client.query("INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,unit_cost,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.unitCost,line.quantity,line.lineTotal]);
       await client.query("UPDATE chefox.products SET stock=stock-$1,updated_at=now() WHERE id=$2 AND user_id=$3", [line.quantity,line.product.id,userId]);
     }
-    await client.query("DELETE FROM chefox.messenger_conversations WHERE user_id=$1 AND page_record_id=$2 AND sender_id=$3", [userId,pageRecordId,senderId]);
+    await client.query("UPDATE chefox.messenger_conversations SET context=context-'pendingOrder',updated_at=now() WHERE user_id=$1 AND page_record_id=$2 AND sender_id=$3", [userId,pageRecordId,senderId]);
     await client.query("COMMIT");
     res.status(201).json({ order });
   } catch (error) {
