@@ -1047,6 +1047,14 @@ app.post("/api/orders", auth, async (req, res) => {
     const freeThreshold = storeSettings[0]?.free_delivery_threshold_bdt === null || storeSettings[0]?.free_delivery_threshold_bdt === undefined ? null : Number(storeSettings[0].free_delivery_threshold_bdt);
     deliveryFee = freeThreshold !== null && subtotal >= freeThreshold ? 0 : configuredFee;
     const total = Number((subtotal + deliveryFee).toFixed(2));
+    const quoteMatches = lines.every((line) => pendingPrices.get(line.product.id) === line.unitPrice)
+      && Number(pendingOrder?.subtotal) === subtotal
+      && Number(pendingOrder?.deliveryFee) === deliveryFee
+      && Number(pendingOrder?.total) === total;
+    if (!quoteMatches) {
+      await client.query("ROLLBACK");
+      return fail(res, 409, "Product prices or delivery fees changed. Ask the customer to review the updated order total and confirm again.");
+    }
     const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
     const { rows: orderRows } = await client.query(
       "INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,order_number,status,subtotal,delivery_fee,total,created_at",
@@ -1414,11 +1422,14 @@ app.post("/internal/tenant/orders", async (req, res) => {
     const pendingOrder = conversationRows[0]?.context?.pendingOrder;
     const pendingItems = Array.isArray(pendingOrder?.items) ? pendingOrder.items : [];
     const pendingQuantities = new Map();
+    const pendingPrices = new Map();
     for (const item of pendingItems) {
       const productId = String(item?.productId || "");
       const quantity = Number(item?.quantity);
-      if (!productId || !Number.isInteger(quantity) || quantity < 1) continue;
+      const unitPrice = Number(item?.unitPrice);
+      if (!productId || !Number.isInteger(quantity) || quantity < 1 || !Number.isFinite(unitPrice) || unitPrice < 0) continue;
       pendingQuantities.set(productId,(pendingQuantities.get(productId)||0)+quantity);
+      pendingPrices.set(productId,unitPrice);
     }
     const requestedEntries = [...quantities.entries()].sort(([a],[b]) => a.localeCompare(b));
     const pendingEntries = [...pendingQuantities.entries()].sort(([a],[b]) => a.localeCompare(b));
