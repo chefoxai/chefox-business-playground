@@ -315,6 +315,98 @@ app.post("/api/subscriptions", auth, async (req, res) => {
   } finally { client.release(); }
 });
 
+app.post("/api/facebook/connect", auth, async (req, res) => {
+  if (!facebookAppId || !facebookRedirectUri) return fail(res, 503, "Facebook connection is not configured yet");
+  try {
+    const { rows } = await pool.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' ORDER BY created_at DESC LIMIT 1", [req.user.sub]);
+    if (!rows[0]) return fail(res, 403, "Activate a package before connecting a Facebook Page");
+    const state = randomBytes(32).toString("hex");
+    await pool.query("INSERT INTO chefox.facebook_oauth_states(state,user_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')", [state,req.user.sub]);
+    const url = new URL("https://www.facebook.com/" + facebookGraphVersion + "/dialog/oauth");
+    url.searchParams.set("client_id", facebookAppId);
+    url.searchParams.set("redirect_uri", facebookRedirectUri);
+    url.searchParams.set("state", state);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "pages_show_list,pages_read_engagement,pages_manage_metadata,pages_messaging");
+    res.json({ url: url.toString() });
+  } catch (error) {
+    console.error("Facebook OAuth start failed:", error.message);
+    fail(res, 500, "Could not start Facebook connection");
+  }
+});
+
+app.get("/api/public/facebook/callback", async (req, res) => {
+  const frontendUrl = (process.env.FRONTEND_URL || "https://chefoxai.com").replace(/\/$/, "");
+  const finish = (result) => res.redirect(frontendUrl + "/account?facebook=" + encodeURIComponent(result));
+  const state = String(req.query.state || "");
+  const code = String(req.query.code || "");
+  if (req.query.error || !state || !code || !facebookAppId || !facebookAppSecret || !facebookRedirectUri) return finish("connection_failed");
+  try {
+    const { rows } = await pool.query("DELETE FROM chefox.facebook_oauth_states WHERE state=$1 AND expires_at>now() RETURNING user_id", [state]);
+    if (!rows[0]) return finish("invalid_state");
+    const userId = rows[0].user_id;
+    const shortToken = await facebookGraphGet("oauth/access_token", { client_id: facebookAppId, client_secret: facebookAppSecret, redirect_uri: facebookRedirectUri, code });
+    const longToken = await facebookGraphGet("oauth/access_token", { grant_type: "fb_exchange_token", client_id: facebookAppId, client_secret: facebookAppSecret, fb_exchange_token: shortToken.access_token });
+    const pageResponse = await facebookGraphGet("me/accounts", { fields: "id,name,access_token,link", limit: 100, access_token: longToken.access_token });
+    const pages = Array.isArray(pageResponse.data) ? pageResponse.data : [];
+    if (!pages.length) return finish("no_pages");
+    let savedCount = 0;
+    for (const page of pages) {
+      if (!page.id || !page.name || !page.access_token) continue;
+      const encrypted = encryptFacebookToken(page.access_token);
+      const { rows: savedPages } = await pool.query("INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,page_url,status) VALUES($1,$2,$3,$4,'connected') ON CONFLICT(user_id,page_id) DO UPDATE SET page_name=EXCLUDED.page_name,page_url=EXCLUDED.page_url,status='connected' RETURNING id", [userId,String(page.id),String(page.name),page.link || ("https://www.facebook.com/" + page.id)]);
+      const pageRowId = savedPages[0].id;
+      await pool.query("INSERT INTO chefox.facebook_page_secrets(page_id,access_token_ciphertext,access_token_iv,access_token_auth_tag,key_version) VALUES($1,$2,$3,$4,1) ON CONFLICT(page_id) DO UPDATE SET access_token_ciphertext=EXCLUDED.access_token_ciphertext,access_token_iv=EXCLUDED.access_token_iv,access_token_auth_tag=EXCLUDED.access_token_auth_tag,key_version=1,updated_at=now()", [pageRowId,encrypted.ciphertext,encrypted.iv,encrypted.authTag]);
+      let webhookSubscribed = false;
+      try { webhookSubscribed = await subscribeFacebookPage(String(page.id),page.access_token); }
+      catch (error) { console.error("Facebook Page webhook subscription failed:", error.message); }
+      await pool.query("UPDATE chefox.facebook_pages SET webhook_subscribed=$1 WHERE id=$2", [webhookSubscribed,pageRowId]);
+      savedCount += 1;
+    }
+    finish(savedCount ? "connected" : "no_pages");
+  } catch (error) {
+    console.error("Facebook OAuth callback failed:", error.message);
+    finish("connection_failed");
+  }
+});
+
+app.get("/api/public/facebook/webhook", (req, res) => {
+  const mode = String(req.query["hub.mode"] || "");
+  const token = String(req.query["hub.verify_token"] || "");
+  const challenge = String(req.query["hub.challenge"] || "");
+  if (mode === "subscribe" && facebookVerifyToken && token === facebookVerifyToken) return res.status(200).type("text/plain").send(challenge);
+  fail(res, 403, "Webhook verification failed");
+});
+
+app.post("/api/public/facebook/webhook", async (req, res) => {
+  if (!facebookAppSecret || !req.rawBody) return fail(res, 503, "Webhook signature verification is not configured");
+  const signature = String(req.headers["x-hub-signature-256"] || "");
+  const suppliedHex = signature.startsWith("sha256=") ? signature.slice(7) : "";
+  if (!/^[a-f0-9]{64}$/i.test(suppliedHex)) return fail(res, 401, "Invalid webhook signature");
+  const expected = createHmac("sha256", facebookAppSecret).update(req.rawBody).digest();
+  const supplied = Buffer.from(suppliedHex, "hex");
+  if (supplied.length !== expected.length || !timingSafeEqual(expected, supplied)) return fail(res, 401, "Invalid webhook signature");
+  const entries = Array.isArray(req.body?.entry) ? req.body.entry : [];
+  for (const entry of entries) {
+    const pageId = String(entry.id || "");
+    if (!pageId) continue;
+    const { rows } = await pool.query("SELECT id,user_id,page_name,status FROM chefox.facebook_pages WHERE page_id=$1", [pageId]);
+    const page = rows[0];
+    if (!page || page.status === "paused") continue;
+    for (const event of (Array.isArray(entry.messaging) ? entry.messaging : [])) {
+      const messageText = String(event.message?.text || "");
+      if (!messageText || event.message?.is_echo) continue;
+      if (n8nTenantWebhookUrl && n8nTenantWebhookSecret) {
+        try {
+          const response = await fetch(n8nTenantWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "x-chefox-webhook-secret": n8nTenantWebhookSecret }, body: JSON.stringify({ userId: page.user_id, pageRecordId: page.id, pageId, pageName: page.page_name, senderId: String(event.sender?.id || ""), messageId: String(event.message?.mid || ""), text: messageText, timestamp: event.timestamp || null }), signal: AbortSignal.timeout(8000) });
+          if (!response.ok) console.error("Tenant Messenger workflow returned HTTP " + response.status);
+        } catch (error) { console.error("Tenant Messenger workflow handoff failed:", error.message); }
+      }
+    }
+  }
+  res.sendStatus(200);
+});
+
 // Customer-owned product catalog.
 app.get("/api/products", auth, async (req, res) => {
   try {
