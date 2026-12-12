@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 BACKUP_DIR="${1:-./backups}"
 mkdir -p "$BACKUP_DIR"
