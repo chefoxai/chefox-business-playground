@@ -84,10 +84,21 @@ async function verifyMetaWebhook() {
 async function verifySchema(label) {
   const migrations = await pool.query('SELECT version FROM chefox.schema_migrations ORDER BY version');
   const plans = await pool.query('SELECT slug FROM chefox.plans ORDER BY slug');
-  if (migrations.rows.length !== 18 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger' || migrations.rows[10].version !== '011_messenger_order_idempotency' || migrations.rows[11].version !== '012_store_delivery_settings' || migrations.rows[12].version !== '013_facebook_page_global_ownership' || migrations.rows[13].version !== '014_reject_legacy_plaintext_page_tokens' || migrations.rows[14].version !== '015_support_requests' || migrations.rows[15].version !== '016_password_reset_sessions' || migrations.rows[16].version !== '017_email_verification' || migrations.rows[17].version !== '018_terms_acceptance') {
+  if (migrations.rows.length !== 19 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger' || migrations.rows[10].version !== '011_messenger_order_idempotency' || migrations.rows[11].version !== '012_store_delivery_settings' || migrations.rows[12].version !== '013_facebook_page_global_ownership' || migrations.rows[13].version !== '014_reject_legacy_plaintext_page_tokens' || migrations.rows[14].version !== '015_support_requests' || migrations.rows[15].version !== '016_password_reset_sessions' || migrations.rows[16].version !== '017_email_verification' || migrations.rows[17].version !== '018_terms_acceptance' || migrations.rows[18].version !== '019_align_plan_features_with_mvp') {
     throw new Error(`${label}: migration ledger is missing or contains unexpected versions`);
   }
   if (plans.rows.length !== 3) throw new Error(`${label}: expected exactly three seeded plans`);
+  const planFeatures = await pool.query("SELECT slug,features FROM chefox.plans ORDER BY slug");
+  const expectedFeatures = {
+    starter: ['1 Facebook Page','Up to 100 products','1,000 AI messages per month','AI Messenger product replies','Order and inventory management','Sales overview and gross profit'],
+    growth: ['Up to 3 Facebook Pages','Up to 1,000 products','5,000 AI messages per month','AI Messenger order collection','Multi-Page product and inventory management','Order history, sales analytics and gross profit'],
+    scale: ['Up to 10 Facebook Pages','Up to 10,000 products','20,000 AI messages per month','AI Messenger order collection','Product and inventory management','Sales analytics and gross profit'],
+  };
+  for (const plan of planFeatures.rows) {
+    if (JSON.stringify(plan.features) !== JSON.stringify(expectedFeatures[plan.slug])) {
+      throw new Error(`${label}: ${plan.slug} package features do not match the shipped MVP`);
+    }
+  }
   const idempotencyColumn = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='chefox' AND table_name='orders' AND column_name='source_message_id'");
   if (idempotencyColumn.rows.length !== 1) throw new Error(`${label}: Messenger order idempotency column is missing`);
   const storeSettingsTable = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox' AND table_name='store_settings'");
