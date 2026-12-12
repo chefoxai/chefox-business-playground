@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import pg from "pg";
 import {
-  randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual,
+  randomBytes, scrypt as scryptCallback, timingSafeEqual,
   createHmac,
 } from "node:crypto";
 import { promisify } from "node:util";
@@ -313,14 +313,54 @@ app.patch("/api/admin/pages/:id", auth, admin, async (req, res) => {
 
 app.use((_req, res) => fail(res, 404, "Not found"));
 const currentDir = dirname(fileURLToPath(import.meta.url));
+async function runMigrations() {
+  const migrationPath = resolve(currentDir, "../migrations/001_chefox_core.sql");
+  const migrationSql = await readFile(migrationPath, "utf8");
+  const client = await pool.connect();
+  let lockAcquired = false;
+  try {
+    // A session-level advisory lock prevents two API replicas from applying
+    // the same schema migration concurrently.
+    await client.query("SELECT pg_advisory_lock(hashtext('chefox-api-migrations'))");
+    lockAcquired = true;
+    await client.query("BEGIN");
+    await client.query("CREATE SCHEMA IF NOT EXISTS chefox");
+    await client.query(`CREATE TABLE IF NOT EXISTS chefox.schema_migrations (
+      version text PRIMARY KEY,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    const { rows } = await client.query(
+      "SELECT version FROM chefox.schema_migrations WHERE version=$1",
+      ["001_chefox_core"],
+    );
+    if (rows.length === 0) {
+      await client.query(migrationSql);
+      await client.query(
+        "INSERT INTO chefox.schema_migrations(version) VALUES($1)",
+        ["001_chefox_core"],
+      );
+      console.log("Applied database migration 001_chefox_core");
+    } else {
+      console.log("Database migration 001_chefox_core already applied");
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    if (lockAcquired) {
+      await client.query("SELECT pg_advisory_unlock(hashtext('chefox-api-migrations'))").catch(() => {});
+    }
+    client.release();
+  }
+}
+
 async function start() {
   try {
     if (!jwtSecret || jwtSecret.length < 32) {
       throw new Error("JWT_SECRET must be configured with at least 32 characters before the API can start");
     }
-    const migrationPath = resolve(currentDir, "../migrations/001_chefox_core.sql");
-    const migrationSql = await readFile(migrationPath, "utf8");
-    await pool.query(migrationSql);
+    await runMigrations();
     console.log("Chefox PostgreSQL schema is ready");
     app.listen(port, "0.0.0.0", () => console.log("Chefox API listening on port " + port));
   } catch (error) {
