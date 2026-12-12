@@ -515,3 +515,50 @@ export function LiveProfitPage() {
     </>
   );
 }
+
+type SettingsSummary = {
+  profile: { full_name: string; username: string; email: string };
+  subscriptions: SubscriptionSummary[];
+  pages: { id:string; page_name:string; status:string; webhook_subscribed:boolean }[];
+};
+
+export function LiveSettingsPage() {
+  const [data, setData] = useState<SettingsSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    apiRequest<SettingsSummary>("/api/account/overview")
+      .then((result) => { if (active) setData(result); })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load account settings."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  return (
+    <>
+      <PageTitle title="Account & integrations" description="Review your profile, active package and connected Pages." />
+      {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+      {loading ? <p className="text-sm text-muted-foreground">Loading account settings…</p> : data && (
+        <div className="grid lg:grid-cols-2 gap-5">
+          <div className="chart-panel"><h2 className="font-semibold mb-4">Account profile</h2><div className="py-3 border-b"><p className="text-xs text-muted-foreground">Name</p><p className="text-sm mt-1">{data.profile.full_name}</p></div><div className="py-3 border-b"><p className="text-xs text-muted-foreground">Username</p><p className="text-sm mt-1">@{data.profile.username}</p></div><div className="py-3"><p className="text-xs text-muted-foreground">Email</p><p className="text-sm mt-1">{data.profile.email}</p></div><Button asChild className="mt-4"><Link to="/account">Manage account and payments</Link></Button></div>
+          <div className="chart-panel"><h2 className="font-semibold mb-4">Connected Facebook Pages</h2>{data.pages.length ? data.pages.map((page)=><div key={page.id} className="py-3 border-b last:border-0"><p className="text-sm font-semibold">{page.page_name}</p><p className="text-xs text-muted-foreground mt-1">{page.status} · {page.webhook_subscribed ? "Webhook subscribed" : "Webhook needs setup"}</p></div>) : <p className="text-sm text-muted-foreground">No Pages connected yet.</p>}<Button asChild variant="outline" className="mt-4"><Link to="/account">Connect Facebook Page</Link></Button></div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function LiveCourierPage() {
+  return (
+    <>
+      <PageTitle title="Courier integrations" description="Connect delivery providers when your merchant accounts are ready." />
+      <div className="chart-panel max-w-2xl">
+        <span className="status">Not connected</span>
+        <h2 className="text-xl font-bold mt-4">No courier booking is active</h2>
+        <p className="text-sm text-muted-foreground leading-7 mt-3">Steadfast, Pathao Courier and other delivery APIs are not connected to this workspace yet. Chefox will not claim a shipment has been booked or invent a tracking number.</p>
+        <p className="text-sm mt-4">Your orders and delivery addresses remain available in the Orders section while courier integration is pending.</p>
+        <Button asChild variant="outline" className="mt-5"><Link to="/dashboard/orders">View orders</Link></Button>
+      </div>
+    </>
+  );
+}
