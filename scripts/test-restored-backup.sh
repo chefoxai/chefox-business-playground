@@ -110,7 +110,7 @@ PY
 cd "$ROOT"
 if ! (cd backend && node --input-type=module -e "await import('express'); await import('pg')") >/dev/null 2>&1; then
   echo "Installing the backend's locked production dependencies locally..."
-  npm ci --prefix backend --omit=dev
+  npm install --prefix backend --omit=dev
 fi
 
 echo "Running all API migration, restart, auth, subscription and Messenger integration checks on the disposable copy..."
