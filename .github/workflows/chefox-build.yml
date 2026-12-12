@@ -2,6 +2,7 @@ name: Chefox frontend build check
 on:
   push:
     branches:
+      - feat/chefox-saas-consolidated
       - feat/local-postgres-saas-backend
       - feat/chefox-api-cloudflare-ingress
       - fix/saas-backend-migrations-admin-bootstrap
