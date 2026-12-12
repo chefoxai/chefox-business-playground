@@ -49,7 +49,7 @@ export function HowPage() {
             },
             {
               title: "Activate automation",
-              copy: "Turn on AI replies and manage orders, customers and profit from one dashboard.",
+              copy: "Once Meta permissions and the shared n8n workflow are configured, AI replies and order collection can run alongside your live orders and inventory.",
             },
           ].map((s, i) => (
             <article key={s.title} className="feature-card">
