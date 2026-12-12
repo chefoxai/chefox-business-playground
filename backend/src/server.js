@@ -972,6 +972,7 @@ app.post("/internal/tenant/send-message", async (req, res) => {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
       body: JSON.stringify({ recipient: { id: senderId }, messaging_type: "RESPONSE", message: { text: messageText } }),
+      signal: AbortSignal.timeout(10000),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.error) {
