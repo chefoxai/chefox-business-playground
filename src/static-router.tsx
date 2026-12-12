@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { SessionProvider } from "@/components/chefox/session-provider";
-import { AuthPage, ForgotPasswordPage, ResetPasswordPage } from "@/components/chefox/auth-pages";
+import { AuthPage, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "@/components/chefox/auth-pages";
 
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as AboutRouteImport } from "./routes/about";
@@ -176,6 +176,11 @@ const ResetPasswordRoute = createRoute({
   path: "/reset-password",
   component: ResetPasswordPage,
 });
+const VerifyEmailRoute = createRoute({
+  getParentRoute: () => StaticRootRoute,
+  path: "/verify-email",
+  component: VerifyEmailPage,
+});
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: "/_authenticated",
@@ -208,6 +213,7 @@ const staticRouteTree = StaticRootRoute._addFileChildren({
   PricingRoute,
   PrivacyRoute,
   ResetPasswordRoute,
+  VerifyEmailRoute,
   SignupRoute,
   TermsRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
