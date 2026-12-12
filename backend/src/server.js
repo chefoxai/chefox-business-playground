@@ -1100,7 +1100,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
     // serializes same-Page order creation; recheck after acquiring it so the
     // retry returns the existing order instead of falling through to a
     // conflict with an empty INSERT ... RETURNING result.
-    const { rows: concurrentExistingOrders } = await client.query("SELECT id,order_number,status,channel,total,created_at FROM chefox.orders WHERE user_id=$1 AND source_message_id=$2 LIMIT 1", [userId,sourceMessageId]);
+    const { rows: concurrentExistingOrders } = await client.query("SELECT id,order_number,status,channel,subtotal,delivery_fee,total,created_at FROM chefox.orders WHERE user_id=$1 AND source_message_id=$2 LIMIT 1", [userId,sourceMessageId]);
     if (concurrentExistingOrders[0]) {
       await client.query("COMMIT");
       return res.status(200).json({ order: concurrentExistingOrders[0], duplicate: true });
@@ -1128,7 +1128,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
     deliveryFee = freeThreshold !== null && subtotal >= freeThreshold ? 0 : configuredFee;
     const total = Number((subtotal + deliveryFee).toFixed(2));
     const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
-    const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes,source_message_id) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation',$9) ON CONFLICT (source_message_id) WHERE source_message_id IS NOT NULL DO NOTHING RETURNING id,order_number,status,channel,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total,sourceMessageId]);
+    const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes,source_message_id) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation',$9) ON CONFLICT (source_message_id) WHERE source_message_id IS NOT NULL DO NOTHING RETURNING id,order_number,status,channel,subtotal,delivery_fee,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total,sourceMessageId]);
     const order = orderRows[0];
     for (const line of lines) {
       await client.query("INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,unit_cost,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.unitCost,line.quantity,line.lineTotal]);
