@@ -1082,12 +1082,13 @@ app.patch("/api/admin/support/:id", auth, admin, async (req, res) => {
 
 app.get("/api/admin/overview", auth, admin, async (_req, res) => {
   try {
-    const [profiles, subscriptions, pages] = await Promise.all([
+    const [profiles, subscriptions, pages, supportRequests] = await Promise.all([
       pool.query("SELECT id,full_name,username,email,created_at FROM chefox.users ORDER BY created_at DESC LIMIT 100"),
       pool.query("SELECT s.id,s.user_id,s.billing_cycle,s.amount_bdt,s.payment_method,s.sender_number,s.transaction_id,CASE WHEN s.status='active' AND s.current_period_end<=now() THEN 'expired' ELSE s.status END AS status,s.admin_note,s.created_at,s.current_period_start,s.current_period_end,json_build_object('name',p.name,'slug',p.slug) AS plans FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id ORDER BY s.created_at DESC LIMIT 100"),
       pool.query("SELECT id,user_id,page_id,page_name,page_url,status,webhook_subscribed,connected_at FROM chefox.facebook_pages ORDER BY connected_at DESC LIMIT 100"),
+      pool.query("SELECT id,name,email,category,subject,message,status,admin_note,created_at FROM chefox.support_requests ORDER BY created_at DESC LIMIT 100"),
     ]);
-    res.json({ forbidden: false, profiles: profiles.rows, subscriptions: subscriptions.rows, pages: pages.rows });
+    res.json({ forbidden: false, profiles: profiles.rows, subscriptions: subscriptions.rows, pages: pages.rows, supportRequests: supportRequests.rows });
   } catch (error) { console.error(error); fail(res, 500, "Could not load admin overview"); }
 });
 
