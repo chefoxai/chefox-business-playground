@@ -125,7 +125,7 @@ async function apiRequest(path, { method = 'GET', cookie, body, internalKey } = 
 }
 
 async function createVerifiedAccount(account) {
-  const signup = await apiRequest('/api/auth/signup', { method: 'POST', body: account });
+  const signup = await apiRequest('/api/auth/signup', { method: 'POST', body: { ...account, termsAccepted: true } });
   if (signup.response.status !== 201 || signup.data.verificationRequired !== true) {
     throw new Error('Customer signup did not require email verification: ' + JSON.stringify(signup.data));
   }
@@ -170,6 +170,11 @@ async function createVerifiedAccount(account) {
 
 async function verifyCustomerWorkflows() {
   const unique = randomUUID().replaceAll('-', '').slice(0, 10);
+  const termsRejected = await apiRequest('/api/auth/signup', {
+    method: 'POST',
+    body: { fullName: 'CI No Terms', username: `no_terms_${unique}`, email: `no-terms-${unique}@example.test`, password: 'ci-test-password-123', termsAccepted: false },
+  });
+  if (termsRejected.response.status !== 400) throw new Error('Signup was allowed without Terms acceptance');
   const signup = await createVerifiedAccount({
       fullName: 'CI Customer',
       username: `ci_${unique}`,
