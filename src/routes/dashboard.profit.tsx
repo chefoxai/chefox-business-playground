@@ -5,7 +5,7 @@ export const Route = createFileRoute("/dashboard/profit")({
   head: () =>
     pageHead(
       "Profit & expenses",
-      "Explore profit & expenses in the your live Chefox AI workspace.",
+      "Gross profit from delivered orders, before operating expenses.",
     ),
   component: LiveProfitPage,
 });
