@@ -9,6 +9,7 @@ on:
     branches:
       - setup/local-docker-backend
       - feat/local-postgres-saas-backend
+      - feat/chefox-api-cloudflare-ingress
 permissions:
   contents: read
 jobs:
