@@ -461,6 +461,13 @@ app.post("/api/products", auth, async (req, res) => {
   if (!Number.isFinite(costPrice) || costPrice < 0 || costPrice > 999999999) return fail(res, 400, "Enter a valid product cost");
   if (!Number.isInteger(stock) || stock < 0 || stock > 10000000) return fail(res, 400, "Enter a valid stock quantity");
   if (sku && sku.length > 80) return fail(res, 400, "SKU is too long");
+  const { rows: plans } = await pool.query(
+    "SELECT p.max_products FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
+    [req.user.sub],
+  );
+  if (!plans[0]) return fail(res, 403, "An active subscription is required to add products");
+  const { rows: counts } = await pool.query("SELECT count(*)::int AS total FROM chefox.products WHERE user_id=$1 AND active=true", [req.user.sub]);
+  if (counts[0].total >= plans[0].max_products) return fail(res, 403, "Your package product limit has been reached");
   try {
     const { rows } = await pool.query(
       "INSERT INTO chefox.products(user_id,name,sku,category,description,price,cost_price,stock) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,name,sku,category,description,price,cost_price,stock,active,created_at,updated_at",
