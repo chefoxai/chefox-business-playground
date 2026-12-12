@@ -182,6 +182,13 @@ async function verifyCustomerWorkflows() {
   });
   if (delivered.response.status !== 200) throw new Error('Order could not transition to Delivered');
 
+  const invalidDeliveredCancellation = await apiRequest('/api/orders/' + encodeURIComponent(order.data.order.id), {
+    method: 'PATCH',
+    cookie,
+    body: { status: 'Cancelled' },
+  });
+  if (invalidDeliveredCancellation.response.status !== 409) throw new Error('Delivered order was allowed to release stock through cancellation');
+
   const returned = await apiRequest('/api/orders/' + encodeURIComponent(order.data.order.id), {
     method: 'PATCH',
     cookie,
