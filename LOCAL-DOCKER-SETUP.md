@@ -64,5 +64,5 @@ The GitHub Pages deployment defaults to `https://api.chefoxai.com` if the option
 - Customer sessions use `HttpOnly; Secure; SameSite=Lax` cookies. Credentialed CORS is restricted to exact origins in `CORS_ORIGINS`; authenticated browser writes validate `Origin`.
 - bKash/Nagad payments are submitted for manual admin review. Automatic recurring card billing is not implemented.
 - Email verification, password reset email delivery, courier booking and self-service account deletion are not implemented.
-- Gross profit excludes delivery expenses, payment fees, advertising and other operating costs.
+- Delivery fees are fixed at zero until merchant delivery settings are implemented. Gross profit excludes delivery expenses, payment fees, advertising and other operating costs.
 - The PC, Docker services, network connection and named Cloudflare Tunnel must remain running for the public API, Meta callback and n8n automation to work.
