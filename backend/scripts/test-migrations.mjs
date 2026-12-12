@@ -71,7 +71,7 @@ async function verifyMetaWebhook() {
 async function verifySchema(label) {
   const migrations = await pool.query('SELECT version FROM chefox.schema_migrations ORDER BY version');
   const plans = await pool.query('SELECT slug FROM chefox.plans ORDER BY slug');
-  if (migrations.rows.length !== 13 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger' || migrations.rows[10].version !== '011_messenger_order_idempotency' || migrations.rows[11].version !== '012_store_delivery_settings' || migrations.rows[12].version !== '013_facebook_page_global_ownership') {
+  if (migrations.rows.length !== 15 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger' || migrations.rows[10].version !== '011_messenger_order_idempotency' || migrations.rows[11].version !== '012_store_delivery_settings' || migrations.rows[12].version !== '013_facebook_page_global_ownership' || migrations.rows[13].version !== '014_reject_legacy_plaintext_page_tokens' || migrations.rows[14].version !== '015_password_reset_sessions') {
     throw new Error(`${label}: migration ledger is missing or contains unexpected versions`);
   }
   if (plans.rows.length !== 3) throw new Error(`${label}: expected exactly three seeded plans`);
@@ -81,6 +81,9 @@ async function verifySchema(label) {
   if (storeSettingsTable.rows.length !== 1) throw new Error(`${label}: store settings table is missing`);
   const pageOwnershipIndex = await pool.query("SELECT indexname FROM pg_indexes WHERE schemaname='chefox' AND indexname='chefox_facebook_pages_global_page_id_unique'");
   if (pageOwnershipIndex.rows.length !== 1) throw new Error(`${label}: global Facebook Page ownership index is missing`);
+  const resetSchema = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='chefox' AND table_name='users' AND column_name='session_version'");
+  const resetTokens = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox' AND table_name='password_reset_tokens'");
+  if (resetSchema.rows.length !== 1 || resetTokens.rows.length !== 1) throw new Error(`${label}: password reset session schema is missing`);
   const limits = await pool.query("SELECT slug,max_pages,max_products,monthly_ai_messages FROM chefox.plans ORDER BY slug");
   if (limits.rows.find((row) => row.slug === 'starter')?.max_pages !== 1 || limits.rows.find((row) => row.slug === 'growth')?.max_pages !== 3 || limits.rows.find((row) => row.slug === 'scale')?.max_pages !== 10) throw new Error(`${label}: plan limits are incorrect`);
   const tables = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox'");
