@@ -842,7 +842,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
     }
     const total = Number((subtotal + deliveryFee).toFixed(2));
     const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
-    const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation') RETURNING id,order_number,status,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total]);
+    const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation') RETURNING id,order_number,status,channel,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total]);
     const order = orderRows[0];
     for (const line of lines) {
       await client.query("INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,unit_cost,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.unitCost,line.quantity,line.lineTotal]);
