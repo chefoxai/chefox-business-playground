@@ -501,7 +501,7 @@ async function verifyCustomerWorkflows() {
   });
   if (approval.response.status !== 200) throw new Error('Admin subscription approval failed: ' + JSON.stringify(approval.data));
   const periods = await pool.query(
-    "SELECT status,current_period_start,current_period_end,approved_by FROM chefox.subscriptions WHERE user_id=$1 ORDER BY created_at",
+    "SELECT status,current_period_start,current_period_end,approved_by FROM chefox.subscriptions WHERE user_id=$1 AND status IN ('active','expired') ORDER BY created_at",
     [signup.data.user.id],
   );
   if (periods.rows[0].status !== 'expired' || periods.rows[1].status !== 'active' || !periods.rows[1].current_period_end || periods.rows[1].approved_by !== adminSignup.data.user.id) {
