@@ -396,12 +396,25 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
     if (!page || page.status === "paused") continue;
     for (const event of (Array.isArray(entry.messaging) ? entry.messaging : [])) {
       const messageText = String(event.message?.text || "");
-      if (!messageText || event.message?.is_echo) continue;
+      const messageId = String(event.message?.mid || "");
+      const senderId = String(event.sender?.id || "");
+      if (!messageText || !messageId || !senderId || event.message?.is_echo) continue;
+      const { rows: inserted } = await pool.query(
+        "INSERT INTO chefox.facebook_message_events(message_id,page_record_id,sender_id) VALUES($1,$2,$3) ON CONFLICT(message_id) DO NOTHING RETURNING message_id",
+        [messageId,page.id,senderId],
+      );
+      if (!inserted[0]) continue;
       if (n8nTenantWebhookUrl && n8nTenantWebhookSecret) {
         try {
-          const response = await fetch(n8nTenantWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "x-chefox-webhook-secret": n8nTenantWebhookSecret }, body: JSON.stringify({ userId: page.user_id, pageRecordId: page.id, pageId, pageName: page.page_name, senderId: String(event.sender?.id || ""), messageId: String(event.message?.mid || ""), text: messageText, timestamp: event.timestamp || null }), signal: AbortSignal.timeout(8000) });
+          const response = await fetch(n8nTenantWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "x-chefox-webhook-secret": n8nTenantWebhookSecret }, body: JSON.stringify({ userId: page.user_id, pageRecordId: page.id, pageId, pageName: page.page_name, senderId, messageId, text: messageText, timestamp: event.timestamp || null }), signal: AbortSignal.timeout(8000) });
+          await pool.query("UPDATE chefox.facebook_message_events SET status=$1,processed_at=now() WHERE message_id=$2", [response.ok ? "forwarded" : "failed",messageId]);
           if (!response.ok) console.error("Tenant Messenger workflow returned HTTP " + response.status);
-        } catch (error) { console.error("Tenant Messenger workflow handoff failed:", error.message); }
+        } catch (error) {
+          await pool.query("UPDATE chefox.facebook_message_events SET status='failed',processed_at=now() WHERE message_id=$1", [messageId]).catch(() => {});
+          console.error("Tenant Messenger workflow handoff failed:", error.message);
+        }
+      } else {
+        await pool.query("UPDATE chefox.facebook_message_events SET status='pending' WHERE message_id=$1", [messageId]);
       }
     }
   }
