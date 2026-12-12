@@ -21,6 +21,8 @@ if (!createOrderNode?.parameters?.jsonBody?.includes("confirmationMessage")) thr
 if (createOrderNode.onError !== "continueRegularOutput") throw new Error("Order validation errors must return a safe Messenger response");
 const promptCode = workflow.nodes.find((node) => node.name === "Build AI Prompt")?.parameters?.jsCode || "";
 if (!/explicitly confirms/i.test(promptCode) || !/pending order/i.test(promptCode)) throw new Error("AI prompt must require explicit confirmation of the pending order");
+if (!promptCode.includes("storeSettings") || !promptCode.includes("deliveryPolicy")) throw new Error("AI prompt must receive the merchant's saved delivery policy");
+if (promptCode.includes('"deliveryFee":number')) throw new Error("AI must not generate delivery fees");
 const confirmationCode = workflow.nodes.find((node) => node.name === "Build Order Confirmation")?.parameters?.jsCode || "";
 if (!confirmationCode.includes("delivery_fee") || !confirmationCode.includes("Subtotal:")) throw new Error("Messenger order confirmation must show the merchant delivery fee and subtotal");
 for (const name of ["Get Customer Products","Get Conversation Context","Create Messenger Order","Save Conversation Context","Send Messenger Reply"]) {
