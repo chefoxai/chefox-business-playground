@@ -1,45 +1,68 @@
-# Chefox AI — Local Docker backend
+# Chefox AI — Local Docker backend and production tunnel
 
-The frontend is hosted separately on GitHub Pages with the custom domain. This folder adds a local PostgreSQL database for the Chefox SaaS API and keeps n8n on its existing SQLite database in the `chefox_n8n_data` volume. The two data stores are independent.
+The frontend is hosted on GitHub Pages. The Chefox API and PostgreSQL database run in local Docker on the Windows/WSL machine. n8n remains on its existing SQLite database and the **external Docker volume named `n8n_data`**. The API database and n8n database are independent.
 
-## Services
+## Services and network boundaries
 
-- PostgreSQL 16: Chefox SaaS application database only; it is not used by n8n.
-- n8n: retains its existing SQLite database in the `chefox_n8n_data` volume. Do not change its database type or remove its volume during SaaS setup.
-- API: Node.js service on `127.0.0.1:3001`; health endpoint at `/health`, customer auth/account/subscription endpoints under `/api`.
-- n8n: local workflow editor at `http://localhost:5678`.
+- PostgreSQL 16: Chefox SaaS data only; host binding is `127.0.0.1:5432`.
+- API: Node.js service on `127.0.0.1:3001`; health at `/health`; customer endpoints under `/api`.
+- n8n: local editor at `http://localhost:5678`; host binding is loopback only; existing SQLite volume is `n8n_data`.
+- `docker-compose.webhook.yml`: adds the Nginx `webhook-proxy` and the existing named Cloudflare Tunnel container. The tunnel sends both public hostnames to `http://webhook-proxy:8080`.
+- Nginx routes only the exact GITOS webhook path on `hooks.chefoxai.com`, and `/health` plus `/api/*` on `api.chefoxai.com`. It does not expose the n8n editor, PostgreSQL, Docker socket, or private `/internal/*` API routes.
 
-All host ports bind to loopback only. Do not remove the `127.0.0.1` binding or expose PostgreSQL or the Docker daemon directly to the internet.
+**Never** run `docker compose down -v`, delete Docker volumes, replace the n8n volume, or change n8n to PostgreSQL as part of the Chefox SaaS setup.
 
-## First-time setup (Ubuntu / WSL)
+## Existing environment setup
 
-1. Copy `.env.example` to `.env` only if you are creating a new local environment. For an existing environment, preserve its current values and add only the missing variables.
-2. Set `JWT_SECRET` to a unique random value of at least 32 characters. Do not reuse the PostgreSQL password or n8n encryption key. Set `CORS_ORIGINS` to the exact frontend origins, normally `https://chefoxai.com,https://www.chefoxai.com`, and keep `COOKIE_SECURE=true` for HTTPS. Keep `.env` private; never commit it.
-3. Run `docker compose config --quiet` before applying any changes. Then use `docker compose up -d --build api` to rebuild only the API service; do not remove volumes.
-4. Check with `docker compose ps`.
-5. Test the API using `curl http://localhost:3001/health` and `curl http://localhost:3001/api/plans`.
-6. Open n8n at `http://localhost:5678`. Its existing owner account and workflows should remain in place.
+1. Preserve the existing private `.env`. Do not replace it with `.env.example`; add only missing variables.
+2. Ensure `POSTGRES_PASSWORD`, `JWT_SECRET` (32+ random characters), and `N8N_ENCRYPTION_KEY` are set. Do not reuse the same secret for different purposes.
+3. Keep `CORS_ORIGINS=https://chefoxai.com,https://www.chefoxai.com` and `COOKIE_SECURE=true` for the public HTTPS site.
+4. Set `N8N_TENANT_WEBHOOK_SECRET` to a different random value of at least 32 characters. The same value is used in the private n8n workflow's internal HTTP Request nodes.
+5. For Meta OAuth, configure `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI=https://api.chefoxai.com/api/public/facebook/callback`, `FACEBOOK_VERIFY_TOKEN`, and `FACEBOOK_TOKEN_ENCRYPTION_KEY` (exactly 64 hexadecimal characters / 32 random bytes). Keep these values private.
+6. Use `docker compose config --quiet` and `docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet` before applying changes.
+7. Before upgrades, run `./scripts/backup-local-stack.sh`. It creates a PostgreSQL dump and an archive of the existing `n8n_data` volume under `./backups/`; those files are gitignored. Store backups and the Facebook encryption key in separate encrypted locations.
 
-## Authentication security\n\n- Customer sessions are stored in an API-issued `HttpOnly; Secure; SameSite=Lax` cookie; frontend JavaScript does not read or store session tokens.\n- The API enables credentialed CORS only for exact origins in `CORS_ORIGINS`; do not use `*`. Authenticated write requests also validate the browser `Origin`.\n- Keep the API on HTTPS in production. `COOKIE_SECURE=true` is the default; set it to `false` only for isolated local HTTP development.\n- Existing browser bearer-token sessions are not migrated; users will need to sign in again after this update.\n\n## Connect the GitHub Pages frontend
+The Compose definition marks `n8n_data` as an external volume on purpose. If that volume is missing, stop rather than allowing Compose to create a new empty n8n volume.
 
-1. Create a GitHub Actions repository variable named `CHEFOX_API_URL` with the public HTTPS origin of the Chefox API (no trailing slash). Do not use `localhost` or `127.0.0.1` for customers.
-2. Set `CORS_ORIGINS` in the API `.env` to the exact frontend origins, for example `https://chefoxai.com,https://www.chefoxai.com` (origins only; no paths).
-3. The Pages workflow injects `CHEFOX_API_URL` into `VITE_CHEFOX_API_URL` at build time. Re-run the GitHub Pages deployment after setting the variable.
-4. The API must be reachable over HTTPS from the browser. A temporary tunnel can be used for testing, but a rotating quick-tunnel URL requires updating both the GitHub variable and API CORS setting after it changes.
-5. Keep the n8n editor private. Expose only the required webhook endpoint through a separately configured, access-controlled tunnel or reverse proxy.
+## Start or update the local services
 
-Public signup always creates a normal user. Never grant admin based on an email address supplied during signup. After creating the trusted owner account, grant admin only from a trusted database administrator session, for example:
+For a new installation, after confirming that the external `n8n_data` volume exists and the `.env` is configured:
 
-```sql
-UPDATE chefox.users SET role = 'admin' WHERE email = 'owner@example.com';
+```bash
+docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel up -d --build
 ```
 
-Verify the exact email and affected row before running this statement. Never expose database credentials, admin controls, or Meta page tokens in frontend code or Git.
+For an API-only code update, rebuild only the API service:
 
-## Optional Cloudflare Tunnel for the API\n\nThe Compose file includes an opt-in `cloudflared` profile. It is not started by normal Compose commands and it routes only to the API container; it does not expose PostgreSQL or the n8n editor.\n\n1. In Cloudflare Zero Trust, create a named Cloudflare Tunnel and copy its tunnel token.\n2. Add the token to the existing local `.env` as `CLOUDFLARE_TUNNEL_TOKEN=...`. Never paste it into chat or commit it.\n3. In the tunnel public-hostname settings, route `api.chefoxai.com` to `http://api:3001` (the Docker Compose service name). Do not create a public hostname for `postgres` or `n8n`.\n4. Start only the optional connector with `docker compose --profile tunnel up -d cloudflared`. The API remains bound to `127.0.0.1:3001` on the Windows/WSL host; Cloudflare Tunnel reaches it over the private Compose network.\n5. Set GitHub Actions repository variable `CHEFOX_API_URL` to `https://api.chefoxai.com`, then redeploy Pages. Keep `CORS_ORIGINS=https://chefoxai.com,https://www.chefoxai.com` and `COOKIE_SECURE=true`.\n6. Verify `https://api.chefoxai.com/health` and `https://api.chefoxai.com/api/plans` before enabling customer signup.\n\nIf you stop the Cloudflare Tunnel container or turn off the PC, the API will no longer be reachable.\n\n## Important limitations
+```bash
+docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel up -d --build api
+```
 
-- Signup, login, account overview, plan listing, manual bKash/Nagad payment submission, and admin payment review are implemented in the local API/frontend code, but they are not a complete production billing integration.
-- Facebook OAuth/token exchange, automatic n8n workflow provisioning, and password-reset email delivery are not implemented yet.
-- The PC and Docker must stay running for the local API and n8n workflows to work.
-- Back up both the PostgreSQL volume and the n8n SQLite volume before upgrades. The Chefox migration only changes the `chefox` application schema; it does not connect to, migrate, or alter n8n's SQLite database.
-- Do not add provider API keys, Meta tokens, Gemini keys, or database passwords to frontend code or Git.
+Check `docker compose ps`, then test `curl http://localhost:3001/health` and `curl http://localhost:3001/api/plans`. Do not stop or recreate n8n unless there is a separate, deliberate n8n maintenance task.
+
+## Existing Cloudflare named tunnel
+
+Use the existing `chefox-production` tunnel and the `gitos-webhook-tunnel` service in the overlay. Both public hostnames must target the same private Nginx proxy:
+
+- `hooks.chefoxai.com` → `http://webhook-proxy:8080` (preserve the current GITOS route).
+- `api.chefoxai.com` → `http://webhook-proxy:8080` (add this hostname; do not point it directly to the API container).
+
+Nginx selects the correct upstream by hostname. Keep the tunnel token in `.env`; never paste it into chat or commit it. Verify `https://api.chefoxai.com/health` and `https://api.chefoxai.com/api/plans` after the Cloudflare route is added.
+
+The GitHub Pages deployment defaults to `https://api.chefoxai.com` if the optional `CHEFOX_API_URL` repository variable is absent. Set that variable only if a different API origin is intentionally used. Redeploy Pages after changing the API origin.
+
+## Meta and n8n tenant automation
+
+- Add the exact OAuth callback URL above to the Meta app's Valid OAuth Redirect URIs.
+- Configure the Page Webhooks callback URL as `https://api.chefoxai.com/api/public/facebook/webhook`, with the same `FACEBOOK_VERIFY_TOKEN`. Subscribe the Page object to `messages`; complete Meta App Review / Advanced Access for Page permissions before accepting customers outside the app roles.
+- The API stores Page access tokens only as AES-256-GCM ciphertext, IV and authentication tag. Losing the encryption key makes stored tokens unrecoverable.
+- Import `automation/n8n/chefox-tenant-messenger.workflow.json` into the private n8n editor. Replace the internal-secret and Gemini placeholders, select a currently supported Gemini model, test with a test Page, then activate the workflow.
+- The shared workflow handles text-based product Q&A and multi-turn order collection. Attachments, voice/image understanding, automated returns and human handover are not included in this MVP.
+
+## Authentication and limitations
+
+- Customer sessions use `HttpOnly; Secure; SameSite=Lax` cookies. Credentialed CORS is restricted to exact origins in `CORS_ORIGINS`; authenticated browser writes validate `Origin`.
+- bKash/Nagad payments are submitted for manual admin review. Automatic recurring card billing is not implemented.
+- Email verification, password reset email delivery, courier booking and self-service account deletion are not implemented.
+- Gross profit excludes delivery expenses, payment fees, advertising and other operating costs.
+- The PC, Docker services, network connection and named Cloudflare Tunnel must remain running for the public API, Meta callback and n8n automation to work.
