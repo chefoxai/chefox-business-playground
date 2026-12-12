@@ -8,7 +8,7 @@ const fallback = `<!doctype html><html><head><meta charset="utf-8"><title>Chefox
 await writeFile(resolve(output, "404.html"), fallback);
 await writeFile(resolve(output, ".nojekyll"), "");
 // Keep the custom domain attached to every deployed Pages artifact.
-await writeFile(resolve(output, "CNAME"), "chefoxai.com\\n");
+await writeFile(resolve(output, "CNAME"), "chefoxai.com\n");
 // The app asset pointer uses Lovable's serving path. Vendor its image only in generated static output.
 const asset = JSON.parse(await readFile("src/assets/chefox-network.png.asset.json", "utf8"));
 const response = await fetch(
