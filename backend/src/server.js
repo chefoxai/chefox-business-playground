@@ -306,6 +306,8 @@ app.post("/api/auth/signup",
   const username = String(req.body?.username || "").trim().toLowerCase();
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
+  const termsAccepted = req.body?.termsAccepted === true;
+  if (!termsAccepted) return fail(res, 400, "You must accept the Terms of Service and Privacy Policy");
   if (fullName.length < 2 || fullName.length > 80) return fail(res, 400, "Enter your full name");
   if (!/^[a-z0-9_]{3,24}$/.test(username)) return fail(res, 400, "Username must be 3–24 lowercase letters, numbers or underscores");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
@@ -315,7 +317,7 @@ app.post("/api/auth/signup",
     // Public signup must never grant administrator privileges based on an email address.
     const role = "user";
     const { rows } = await pool.query(
-      "INSERT INTO chefox.users(full_name,username,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,full_name,username,email,role,session_version,created_at",
+      "INSERT INTO chefox.users(full_name,username,email,password_hash,role,terms_accepted_at) VALUES($1,$2,$3,$4,$5,now()) RETURNING id,full_name,username,email,role,session_version,created_at",
       [fullName, username, email, hash, role],
     );
     const user = rows[0];
