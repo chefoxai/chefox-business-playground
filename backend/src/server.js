@@ -315,11 +315,91 @@ app.post("/api/auth/signup",
       [fullName, username, email, hash, role],
     );
     const user = rows[0];
-    setSessionCookie(res, signToken(user));
-    res.status(201).json({ user });
+    const verificationToken = randomBytes(32).toString("base64url");
+    await pool.query(
+      "INSERT INTO chefox.email_verification_tokens(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '24 hours')",
+      [hashOpaqueToken(verificationToken),user.id],
+    );
+    const verifyUrl = new URL("/verify-email", frontendUrl);
+    verifyUrl.searchParams.set("token", verificationToken);
+    let emailSent = false;
+    try {
+      await sendTransactionalEmail(
+        user.email,
+        "Verify your Chefox AI email",
+        "<p>Hello " + String(user.full_name).replace(/[&<>\"]/g, "") + ",</p><p>Verify your email address to activate your Chefox AI account. This link expires in 24 hours and can only be used once.</p><p><a href=\"" + verifyUrl.toString() + "\">Verify email address</a></p><p>If you did not create this account, you can ignore this email.</p>",
+      );
+      emailSent = true;
+    } catch (emailError) {
+      console.error("Signup verification email failed:", emailError.message);
+    }
+    res.status(201).json({
+      verificationRequired: true,
+      email: user.email,
+      message: emailSent
+        ? "Your account was created. Check your email to verify it before logging in."
+        : "Your account was created, but the verification email could not be sent. Use the resend verification option after email delivery is configured.",
+    });
   } catch (error) {
     if (error.code === "23505") return fail(res, 409, "That username or email is already registered");
     console.error(error); fail(res, 500, "Could not create your account");
+  }
+});
+
+app.post("/api/auth/resend-verification",
+  authRateLimit(() => "resend-verification-ip", 20),
+  authRateLimit((req) => "resend-verification:" + String(req.body?.email || "").trim().toLowerCase(), 5),
+  async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
+    if (!resendApiKey || !emailFrom) return fail(res, 503, "Email verification is not configured yet");
+    try {
+      const { rows } = await pool.query("SELECT id,full_name,email FROM chefox.users WHERE email=$1 AND email_verified_at IS NULL LIMIT 1", [email]);
+      if (rows[0]) {
+        const token = randomBytes(32).toString("base64url");
+        await pool.query("DELETE FROM chefox.email_verification_tokens WHERE user_id=$1 AND consumed_at IS NULL", [rows[0].id]);
+        await pool.query("INSERT INTO chefox.email_verification_tokens(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '24 hours')", [hashOpaqueToken(token),rows[0].id]);
+        const verifyUrl = new URL("/verify-email", frontendUrl);
+        verifyUrl.searchParams.set("token", token);
+        await sendTransactionalEmail(
+          rows[0].email,
+          "Verify your Chefox AI email",
+          "<p>Hello " + String(rows[0].full_name).replace(/[&<>\\"]/g, "") + ",</p><p>Verify your email address to activate your account. This link expires in 24 hours and can only be used once.</p><p><a href=\\\"" + verifyUrl.toString() + "\\\">Verify email address</a></p>",
+        );
+      }
+      res.json({ success: true, message: "If the account needs verification, a new link has been sent." });
+    } catch (error) {
+      console.error("Email verification resend failed:", error.message);
+      res.json({ success: true, message: "If the account needs verification, a new link has been sent." });
+    }
+  },
+);
+
+app.post("/api/auth/verify-email", authRateLimit(() => "verify-email-ip", 30), async (req, res) => {
+  const token = String(req.body?.token || "");
+  if (token.length < 32 || token.length > 200) return fail(res, 400, "This verification link is invalid or expired");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      "SELECT user_id FROM chefox.email_verification_tokens WHERE token_hash=$1 AND consumed_at IS NULL AND expires_at>now() FOR UPDATE",
+      [hashOpaqueToken(token)],
+    );
+    if (!rows[0]) {
+      await client.query("ROLLBACK");
+      return fail(res, 400, "This verification link is invalid or expired");
+    }
+    await client.query("UPDATE chefox.users SET email_verified_at=COALESCE(email_verified_at,now()) WHERE id=$1", [rows[0].user_id]);
+    await client.query("UPDATE chefox.email_verification_tokens SET consumed_at=now() WHERE token_hash=$1", [hashOpaqueToken(token)]);
+    await client.query("DELETE FROM chefox.email_verification_tokens WHERE user_id=$1 AND token_hash<>$2", [rows[0].user_id,hashOpaqueToken(token)]);
+    await client.query("COMMIT");
+    res.json({ success: true, message: "Your email is verified. You can now log in." });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Email verification failed:", error.message);
+    fail(res, 500, "Could not verify your email");
+  } finally {
+    client.release();
   }
 });
 
@@ -332,12 +412,14 @@ app.post("/api/auth/login",
   if (!identifier || !password) return fail(res, 400, "Enter your username/email and password");
   try {
     const { rows } = await pool.query(
-      "SELECT id,full_name,username,email,role,password_hash,session_version,created_at FROM chefox.users WHERE email=$1 OR username=$1 LIMIT 1",
+      "SELECT id,full_name,username,email,role,password_hash,session_version,email_verified_at,created_at FROM chefox.users WHERE email=$1 OR username=$1 LIMIT 1",
       [identifier],
     );
     const user = rows[0];
     if (!user || !(await passwordMatches(password, user.password_hash))) return fail(res, 401, "Invalid username/email or password");
+    if (!user.email_verified_at) return fail(res, 403, "Verify your email before logging in. Use the resend verification option if needed.");
     delete user.password_hash;
+    delete user.email_verified_at;
     setSessionCookie(res, signToken(user));
     res.json({ user });
   } catch (error) { console.error(error); fail(res, 500, "Could not log in"); }
