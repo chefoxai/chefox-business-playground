@@ -27,6 +27,10 @@ const n8nTenantWebhookSecret = process.env.N8N_TENANT_WEBHOOK_SECRET || "";
 const resendApiKey = process.env.RESEND_API_KEY || "";
 const emailFrom = process.env.EMAIL_FROM || "";
 const resendApiBaseUrl = (process.env.RESEND_API_BASE_URL || "https://api.resend.com").replace(/\/$/, "");
+const paymentNumbers = {
+  bkash: String(process.env.PAYMENT_BKASH_NUMBER || "").trim(),
+  nagad: String(process.env.PAYMENT_NAGAD_NUMBER || "").trim(),
+};
 const frontendUrl = (process.env.FRONTEND_URL || "https://chefoxai.com").replace(/\/$/, "");
 
 app.disable("x-powered-by");
@@ -523,7 +527,7 @@ app.get("/api/account/overview", auth, async (req, res) => {
       pool.query("SELECT id,slug,name,monthly_price_bdt,yearly_price_bdt,max_pages,max_products,monthly_ai_messages FROM chefox.plans WHERE active=true ORDER BY monthly_price_bdt"),
       pool.query("SELECT (SELECT count(*)::int FROM chefox.products WHERE user_id=$1 AND active=true) AS products,(SELECT count(*)::int FROM chefox.facebook_pages WHERE user_id=$1) AS pages,(SELECT count(*)::int FROM chefox.ai_usage_events WHERE user_id=$1 AND counted_at>=date_trunc('month',now())) AS monthly_ai_messages", [userId]),
     ]);
-    res.json({ profile: profile.rows[0], subscriptions: subscriptions.rows, pages: pages.rows, plans: plans.rows, usage: usage.rows[0], isAdmin: req.user.role === "admin" });
+    res.json({ profile: profile.rows[0], subscriptions: subscriptions.rows, pages: pages.rows, plans: plans.rows, usage: usage.rows[0], paymentNumbers, isAdmin: req.user.role === "admin" });
   } catch (error) { console.error(error); fail(res, 500, "Could not load account overview"); }
 });
 
