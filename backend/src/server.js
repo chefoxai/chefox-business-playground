@@ -315,6 +315,19 @@ app.post("/api/subscriptions", auth, async (req, res) => {
   } finally { client.release(); }
 });
 
+app.get("/api/inbox/events", auth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT e.message_id,e.sender_id,e.message_text,e.status,e.received_at,e.processed_at,p.page_name,p.page_id FROM chefox.facebook_message_events e JOIN chefox.facebook_pages p ON p.id=e.page_record_id WHERE p.user_id=$1 ORDER BY e.received_at DESC LIMIT 200",
+      [req.user.sub],
+    );
+    res.json({ events: rows });
+  } catch (error) {
+    console.error("Inbox event lookup failed:", error.message);
+    fail(res, 500, "Could not load Messenger inbox");
+  }
+});
+
 app.post("/api/facebook/connect", auth, authRateLimit(() => "facebook-connect", 10), async (req, res) => {
   if (!facebookAppId || !facebookAppSecret || !facebookRedirectUri) return fail(res, 503, "Facebook connection is not configured yet");
   try { facebookTokenKey(); } catch { return fail(res, 503, "Facebook token encryption is not configured yet"); }
@@ -400,8 +413,8 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
       const senderId = String(event.sender?.id || "");
       if (!messageText || !messageId || !senderId || event.message?.is_echo) continue;
       const { rows: inserted } = await pool.query(
-        "INSERT INTO chefox.facebook_message_events(message_id,page_record_id,sender_id) VALUES($1,$2,$3) ON CONFLICT(message_id) DO NOTHING RETURNING message_id",
-        [messageId,page.id,senderId],
+        "INSERT INTO chefox.facebook_message_events(message_id,page_record_id,sender_id,message_text) VALUES($1,$2,$3,$4) ON CONFLICT(message_id) DO NOTHING RETURNING message_id",
+        [messageId,page.id,senderId,messageText],
       );
       if (!inserted[0]) continue;
       if (n8nTenantWebhookUrl && n8nTenantWebhookSecret) {
