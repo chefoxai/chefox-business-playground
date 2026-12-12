@@ -166,8 +166,9 @@ async function createVerifiedAccount(account) {
     body: { identifier: account.email, password: account.password },
   });
   if (login.response.status !== 200) throw new Error('Verified account could not log in: ' + JSON.stringify(login.data));
-  const { rows } = await pool.query('SELECT id,full_name,username,email,role FROM chefox.users WHERE email=$1', [account.email]);
+  const { rows } = await pool.query('SELECT id,full_name,username,email,role,terms_accepted_at,terms_version FROM chefox.users WHERE email=$1', [account.email]);
   if (!rows[0]) throw new Error('Verified customer record was not found');
+  if (!rows[0].terms_accepted_at || rows[0].terms_version !== '2026-12-12') throw new Error('Customer Terms acceptance was not recorded with the current version');
   return { response: { status: 201, headers: login.response.headers }, data: { user: rows[0] } };
 }
 
