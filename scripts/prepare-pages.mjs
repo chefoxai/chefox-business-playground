@@ -7,6 +7,8 @@ const base = match?.[1] ? `${match[1]}/` : "/";
 const fallback = `<!doctype html><html><head><meta charset="utf-8"><title>Chefox AI</title></head><body><script>const base=${JSON.stringify(base)};const path=location.pathname.startsWith(base)?'/'+location.pathname.slice(base.length):location.pathname;location.replace(base+'?chefox-path='+encodeURIComponent(path+location.search+location.hash));</script></body></html>`;
 await writeFile(resolve(output, "404.html"), fallback);
 await writeFile(resolve(output, ".nojekyll"), "");
+// Persist the custom domain in the Pages artifact so deployments retain the apex hostname.
+await writeFile(resolve(output, "CNAME"), "chefoxai.com\n");
 // The app asset pointer uses Lovable's serving path. Vendor its image only in generated static output.
 const asset = JSON.parse(await readFile("src/assets/chefox-network.png.asset.json", "utf8"));
 const response = await fetch(
