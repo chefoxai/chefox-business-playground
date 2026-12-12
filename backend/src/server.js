@@ -438,7 +438,7 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
 app.get("/api/products", auth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      "SELECT id,name,sku,category,description,price,stock,active,created_at,updated_at FROM chefox.products WHERE user_id=$1 AND active=true ORDER BY created_at DESC",
+      "SELECT id,name,sku,category,description,price,cost_price,stock,active,created_at,updated_at FROM chefox.products WHERE user_id=$1 AND active=true ORDER BY created_at DESC",
       [req.user.sub],
     );
     res.json({ products: rows });
@@ -454,15 +454,17 @@ app.post("/api/products", auth, async (req, res) => {
   const category = String(req.body?.category || "General").trim().slice(0, 80) || "General";
   const description = String(req.body?.description || "").trim().slice(0, 1000) || null;
   const price = Number(req.body?.price);
+  const costPrice = Number(req.body?.costPrice ?? 0);
   const stock = Number(req.body?.stock ?? 0);
   if (name.length < 1 || name.length > 120) return fail(res, 400, "Enter a product name");
   if (!Number.isFinite(price) || price <= 0 || price > 999999999) return fail(res, 400, "Enter a valid product price");
+  if (!Number.isFinite(costPrice) || costPrice < 0 || costPrice > 999999999) return fail(res, 400, "Enter a valid product cost");
   if (!Number.isInteger(stock) || stock < 0 || stock > 10000000) return fail(res, 400, "Enter a valid stock quantity");
   if (sku && sku.length > 80) return fail(res, 400, "SKU is too long");
   try {
     const { rows } = await pool.query(
-      "INSERT INTO chefox.products(user_id,name,sku,category,description,price,stock) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,sku,category,description,price,stock,active,created_at,updated_at",
-      [req.user.sub,name,sku,category,description,price,stock],
+      "INSERT INTO chefox.products(user_id,name,sku,category,description,price,cost_price,stock) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,name,sku,category,description,price,cost_price,stock,active,created_at,updated_at",
+      [req.user.sub,name,sku,category,description,price,costPrice,stock],
     );
     res.status(201).json({ product: rows[0] });
   } catch (error) {
@@ -478,15 +480,17 @@ app.patch("/api/products/:id", auth, async (req, res) => {
   const description = req.body?.description === undefined ? null : String(req.body.description).trim();
   const sku = req.body?.sku === undefined ? null : (String(req.body.sku).trim() || null);
   const price = req.body?.price === undefined ? null : Number(req.body.price);
+  const costPrice = req.body?.costPrice === undefined ? null : Number(req.body.costPrice);
   const stock = req.body?.stock === undefined ? null : Number(req.body.stock);
   if (name !== null && (name.length < 1 || name.length > 120)) return fail(res, 400, "Enter a valid product name");
   if (price !== null && (!Number.isFinite(price) || price <= 0 || price > 999999999)) return fail(res, 400, "Enter a valid product price");
+  if (costPrice !== null && (!Number.isFinite(costPrice) || costPrice < 0 || costPrice > 999999999)) return fail(res, 400, "Enter a valid product cost");
   if (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 10000000)) return fail(res, 400, "Enter a valid stock quantity");
   if (sku !== null && sku.length > 80) return fail(res, 400, "SKU is too long");
   try {
     const { rows } = await pool.query(
-      "UPDATE chefox.products SET name=COALESCE($1,name),sku=CASE WHEN $2 THEN $3 ELSE sku END,category=COALESCE($4,category),description=CASE WHEN $5 THEN $6 ELSE description END,price=COALESCE($7,price),stock=COALESCE($8,stock),updated_at=now() WHERE id=$9 AND user_id=$10 AND active=true RETURNING id,name,sku,category,description,price,stock,active,created_at,updated_at",
-      [name,req.body?.sku !== undefined,sku,category,req.body?.description !== undefined,description,price,stock,req.params.id,req.user.sub],
+      "UPDATE chefox.products SET name=COALESCE($1,name),sku=CASE WHEN $2 THEN $3 ELSE sku END,category=COALESCE($4,category),description=CASE WHEN $5 THEN $6 ELSE description END,price=COALESCE($7,price),cost_price=COALESCE($8,cost_price),stock=COALESCE($9,stock),updated_at=now() WHERE id=$10 AND user_id=$11 AND active=true RETURNING id,name,sku,category,description,price,cost_price,stock,active,created_at,updated_at",
+      [name,req.body?.sku !== undefined,sku,category,req.body?.description !== undefined,description,price,costPrice,stock,req.params.id,req.user.sub],
     );
     if (!rows[0]) return fail(res, 404, "Product not found");
     res.json({ product: rows[0] });
@@ -517,7 +521,7 @@ app.get("/api/orders", auth, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT o.id,o.order_number,o.customer_name,o.customer_phone,o.delivery_address,o.channel,o.status,
         o.subtotal,o.delivery_fee,o.total,o.notes,o.created_at,o.updated_at,
-        COALESCE(json_agg(json_build_object('id',i.id,'productId',i.product_id,'productName',i.product_name,'sku',i.sku,'unitPrice',i.unit_price,'quantity',i.quantity,'lineTotal',i.line_total)) FILTER (WHERE i.id IS NOT NULL),'[]'::json) AS items
+        COALESCE(json_agg(json_build_object('id',i.id,'productId',i.product_id,'productName',i.product_name,'sku',i.sku,'unitPrice',i.unit_price,'unitCost',i.unit_cost,'quantity',i.quantity,'lineTotal',i.line_total)) FILTER (WHERE i.id IS NOT NULL),'[]'::json) AS items
        FROM chefox.orders o LEFT JOIN chefox.order_items i ON i.order_id=o.id
        WHERE o.user_id=$1 GROUP BY o.id ORDER BY o.created_at DESC LIMIT 500`,
       [req.user.sub],
@@ -557,7 +561,7 @@ app.post("/api/orders", auth, async (req, res) => {
     await client.query("BEGIN");
     const productIds = [...quantities.keys()];
     const { rows: catalog } = await client.query(
-      "SELECT id,name,sku,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE",
+      "SELECT id,name,sku,price,cost_price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE",
       [req.user.sub,productIds],
     );
     if (catalog.length !== productIds.length) {
@@ -576,7 +580,7 @@ app.post("/api/orders", auth, async (req, res) => {
       const unitPrice = Number(product.price);
       const lineTotal = Number((unitPrice * quantity).toFixed(2));
       subtotal = Number((subtotal + lineTotal).toFixed(2));
-      lines.push({ product,quantity,unitPrice,lineTotal });
+      lines.push({ product,quantity,unitPrice,unitCost:Number(product.cost_price || 0),lineTotal });
     }
     const total = Number((subtotal + deliveryFee).toFixed(2));
     const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
@@ -587,8 +591,8 @@ app.post("/api/orders", auth, async (req, res) => {
     const order = orderRows[0];
     for (const line of lines) {
       await client.query(
-        "INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7)",
-        [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.quantity,line.lineTotal],
+        "INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,unit_cost,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+        [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.unitCost,line.quantity,line.lineTotal],
       );
       await client.query(
         "UPDATE chefox.products SET stock=stock-$1,updated_at=now() WHERE id=$2 AND user_id=$3",
