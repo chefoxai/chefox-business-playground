@@ -41,6 +41,8 @@ export function AccountPage() {
     const messages: Record<string,string> = {
       connected: "Facebook Page connection completed. Check each Page's webhook status below.",
       page_limit_reached: "Your package Page limit was reached. Upgrade your package to connect more Pages.",
+      page_already_connected: "This Facebook Page is already connected to another Chefox account. Disconnect it there before connecting it here.",
+      connected_with_skipped_pages: "Some Pages were connected, but at least one is already linked to another Chefox account. Review the connected Pages below.",
       no_pages: "No Facebook Pages were available for this account.",
       subscription_expired: "Your package is not active. Submit a payment and wait for admin approval before connecting a Page.",
       invalid_state: "The Facebook connection expired. Please start the connection again.",
@@ -48,9 +50,9 @@ export function AccountPage() {
     };
     const value = messages[search.facebook];
     if (value) {
-      if (search.facebook === "connection_failed" || search.facebook === "invalid_state") setError(value);
+      if (search.facebook === "connection_failed" || search.facebook === "invalid_state" || search.facebook === "page_already_connected") setError(value);
       else setMessage(value);
-      if (search.facebook === "connected") void queryClient.invalidateQueries({ queryKey: ["account-overview"] });
+      if (search.facebook === "connected" || search.facebook === "connected_with_skipped_pages") void queryClient.invalidateQueries({ queryKey: ["account-overview"] });
     }
   }, [search.facebook, queryClient]);
 
