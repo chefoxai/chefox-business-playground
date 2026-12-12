@@ -37,7 +37,7 @@
 ## Current MVP boundaries
 - bKash/Nagad are manually reviewed; automatic recurring card billing is not enabled.
 - Messenger supports text-based product Q&A and order collection; attachments, voice/image understanding and human handover are not enabled.
-- Courier booking and automated returns are not integrated.
+- Facebook post publishing, courier booking/management and AI customer insights are future features; automated returns are not integrated.
 - Account deletion is handled through support requests; self-service deletion is not yet available.
 - Gross profit excludes delivery costs, payment fees, ads and other operating expenses.
 - The API, PostgreSQL, n8n and Cloudflare Tunnel currently depend on the user's local PC and network remaining online; this is not yet highly available production hosting.
