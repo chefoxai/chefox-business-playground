@@ -217,6 +217,14 @@ async function reserveAiUsage(userId, messageId) {
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [userId]);
+    const { rows: existing } = await client.query(
+      "SELECT message_id FROM chefox.ai_usage_events WHERE message_id=$1 AND user_id=$2",
+      [messageId,userId],
+    );
+    if (existing[0]) {
+      await client.query("COMMIT");
+      return true;
+    }
     const { rows: plans } = await client.query(
       "SELECT p.monthly_ai_messages FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
       [userId],
