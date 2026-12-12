@@ -26,6 +26,22 @@ The frontend is hosted on GitHub Pages. The Chefox API and PostgreSQL database r
 
 The Compose definition marks `n8n_data` as an external volume on purpose. If that volume is missing, stop rather than allowing Compose to create a new empty n8n volume. If API startup stops on migration 014 because an older draft left a plaintext Facebook token table, follow the guarded recovery instructions in [backend/ADMIN-BOOTSTRAP.md](backend/ADMIN-BOOTSTRAP.md); do not bypass the migration or print token values.
 
+## Non-destructive preflight
+
+Run the local preflight before changing the stack:
+
+```bash
+bash scripts/preflight-local-stack.sh
+```
+
+Before a real customer launch, run the stricter production check:
+
+```bash
+bash scripts/preflight-local-stack.sh --production
+```
+
+The script checks private `.env` values without printing them, validates Docker Compose, and confirms the existing external `n8n_data` volume is present. It does not start containers, apply migrations, modify volumes, or change credentials. Production mode also requires the Meta app, Resend sender, Cloudflare Tunnel token, and at least one merchant payment destination.
+
 ## Start or update the local services
 
 For a new installation, after confirming that the external `n8n_data` volume exists and the `.env` is configured:
