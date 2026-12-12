@@ -62,11 +62,8 @@ CREATE TABLE IF NOT EXISTS chefox.facebook_pages (
 );
 CREATE INDEX IF NOT EXISTS chefox_facebook_pages_user_idx ON chefox.facebook_pages(user_id,connected_at DESC);
 
-CREATE TABLE IF NOT EXISTS chefox.facebook_page_secrets (
-  page_id uuid PRIMARY KEY REFERENCES chefox.facebook_pages(id) ON DELETE CASCADE,
-  access_token text NOT NULL,
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
+-- Facebook access tokens are intentionally not stored in this initial schema.
+-- Add them only with an authenticated OAuth flow and application-level encryption at rest.
 
 CREATE TABLE IF NOT EXISTS chefox.facebook_oauth_states (
   state text PRIMARY KEY,
