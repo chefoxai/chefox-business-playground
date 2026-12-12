@@ -170,6 +170,11 @@ async function verifyCustomerWorkflows() {
   });
   if (forbiddenUpdate.response.status !== 404) throw new Error('Cross-customer product update was not blocked');
 
+  const starterPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1");
+  await pool.query(
+    "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'active')",
+    [signup.data.user.id,starterPlan.rows[0].id,'CI-'+unique],
+  );
   const pageResult = await pool.query(
     "INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,status,webhook_subscribed) VALUES($1,$2,$3,'automation_active',true) RETURNING id",
     [signup.data.user.id, '123456789012345', 'CI Test Page'],
