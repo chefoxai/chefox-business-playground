@@ -52,6 +52,14 @@ if grep -q 'TEST_SECRET_' <<<"$PRODUCTION_OUTPUT"; then
   exit 1
 fi
 
+# The production worktree can read the original private env file without copying secrets.
+cp "$TMP/project/.env" "$TMP/external.env"
+EXTERNAL_OUTPUT="$(cd "$TMP/project" && CHEFOX_ENV_FILE="$TMP/external.env" PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production)"
+if grep -q 'TEST_SECRET_' <<<"$EXTERNAL_OUTPUT"; then
+  echo "Preflight leaked a secret from the external environment file." >&2
+  exit 1
+fi
+
 sed -i '/^CLOUDFLARE_TUNNEL_TOKEN=/d' "$TMP/project/.env"
 if (cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production >/dev/null 2>&1); then
   echo "Production preflight accepted a missing Cloudflare Tunnel token." >&2
