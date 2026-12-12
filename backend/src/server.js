@@ -741,7 +741,7 @@ app.post("/internal/tenant/conversation/get", async (req, res) => {
   const userId = String(req.body?.userId || "");
   const pageRecordId = String(req.body?.pageRecordId || "");
   const senderId = String(req.body?.senderId || "");
-  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\\d{5,30}$/.test(senderId)) return fail(res, 400, "Invalid conversation key");
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\d{5,30}$/.test(senderId)) return fail(res, 400, "Invalid conversation key");
   try {
     const { rows } = await pool.query("SELECT context FROM chefox.messenger_conversations WHERE user_id=$1 AND page_record_id=$2 AND sender_id=$3", [userId,pageRecordId,senderId]);
     res.json({ context: rows[0]?.context || {} });
@@ -757,7 +757,7 @@ app.post("/internal/tenant/conversation/save", async (req, res) => {
   const pageRecordId = String(req.body?.pageRecordId || "");
   const senderId = String(req.body?.senderId || "");
   const context = req.body?.context;
-  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\\d{5,30}$/.test(senderId) || !context || typeof context !== "object" || Array.isArray(context)) return fail(res, 400, "Invalid conversation context");
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\d{5,30}$/.test(senderId) || !context || typeof context !== "object" || Array.isArray(context)) return fail(res, 400, "Invalid conversation context");
   if (Buffer.byteLength(JSON.stringify(context), "utf8") > 12000) return fail(res, 413, "Conversation context is too large");
   try {
     const { rows } = await pool.query("INSERT INTO chefox.messenger_conversations(user_id,page_record_id,sender_id,context) SELECT $1,$2,$3,$4::jsonb WHERE EXISTS (SELECT 1 FROM chefox.facebook_pages WHERE id=$2 AND user_id=$1) ON CONFLICT(page_record_id,sender_id) DO UPDATE SET context=EXCLUDED.context,updated_at=now() WHERE chefox.messenger_conversations.user_id=EXCLUDED.user_id RETURNING id", [userId,pageRecordId,senderId,JSON.stringify(context)]);
@@ -779,7 +779,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
   const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
   const deliveryFee = Number(req.body?.deliveryFee ?? 0);
   const rawItems = req.body?.items;
-  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\\d{5,30}$/.test(senderId)) return fail(res, 400, "Invalid customer or Page");
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\d{5,30}$/.test(senderId)) return fail(res, 400, "Invalid customer or Page");
   if (!customerName || customerName.length > 120 || !/^01[3-9][0-9]{8}$/.test(customerPhone) || deliveryAddress.length < 5 || deliveryAddress.length > 500) return fail(res, 400, "Customer name, Bangladesh mobile and delivery address are required");
   if (!Number.isFinite(deliveryFee) || deliveryFee < 0 || !Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 30) return fail(res, 400, "Invalid order details");
   const quantities = new Map();
