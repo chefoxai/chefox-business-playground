@@ -459,7 +459,7 @@ async function verifyCustomerWorkflows() {
   if (!internalOrder || internalOrder.data.order.channel !== 'messenger') {
     throw new Error('Concurrent Messenger order creation failed: ' + JSON.stringify(concurrentAttempts.map((attempt) => ({ status: attempt.response.status, data: attempt.data }))));
   }
-  if (Number(internalOrder.data.order.total) !== 145) {
+  if (Number(internalOrder.data.order.delivery_fee) !== 45 || Number(internalOrder.data.order.total) !== 145) {
     throw new Error('Messenger order did not use the merchant delivery fee instead of the AI-supplied fee');
   }
   if (!duplicateInternalOrder || duplicateInternalOrder.data.order.id !== internalOrder.data.order.id) {
