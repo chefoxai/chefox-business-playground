@@ -41,6 +41,33 @@ docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile web
 
 Check `docker compose ps`, then test `curl http://localhost:3001/health` and `curl http://localhost:3001/api/plans`. Do not stop or recreate n8n unless there is a separate, deliberate n8n maintenance task.
 
+## GitHub Pages custom domain
+
+The static frontend is built at the domain root (`/`) for `chefoxai.com`. Because
+this repository deploys with a custom GitHub Actions workflow, set the custom domain
+in GitHub itself; an artifact `CNAME` file does not configure the Pages domain.
+
+1. In the repository, open **Settings → Pages → Custom domain**, enter
+   `chefoxai.com`, and save. GitHub recommends verifying ownership under your
+   account/organization **Settings → Pages → Add a domain** before configuring DNS.
+2. In Cloudflare DNS, point the apex domain to GitHub Pages with these four A records:
+
+   | Type | Name | IPv4 address |
+   |---|---|---|
+   | A | @ | 185.199.108.153 |
+   | A | @ | 185.199.109.153 |
+   | A | @ | 185.199.110.153 |
+   | A | @ | 185.199.111.153 |
+
+3. Add `CNAME` for `www` pointing to `chefoxai.github.io` (do not include a
+   repository path). GitHub can then redirect between the apex and `www` hostnames.
+4. Wait for DNS propagation and GitHub's certificate provisioning, then enable
+   **Enforce HTTPS** in Settings → Pages.
+5. Keep `api.chefoxai.com` and `hooks.chefoxai.com` on the existing Cloudflare
+   Tunnel; do not point those hostnames at GitHub Pages.
+
+Official guide: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site
+
 ## Existing Cloudflare named tunnel
 
 Use the existing `chefox-production` tunnel and the `gitos-webhook-tunnel` service in the overlay. Both public hostnames must target the same private Nginx proxy:
