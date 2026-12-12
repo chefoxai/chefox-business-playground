@@ -239,6 +239,7 @@ async function verifyCustomerWorkflows() {
       userId: signup.data.user.id,
       pageRecordId,
       senderId: '1234567890',
+      sourceMessageId: 'ci-starter-order-'+unique,
       customerName: 'Starter Buyer',
       customerPhone: '01712345678',
       deliveryAddress: '1 Starter Road, Dhaka',
@@ -322,6 +323,7 @@ async function verifyCustomerWorkflows() {
       userId: signup.data.user.id,
       pageRecordId,
       senderId: '1234567890',
+      sourceMessageId: 'ci-messenger-order-'+unique,
       customerName: 'Messenger Buyer',
       customerPhone: '01712345678',
       deliveryAddress: '2 Messenger Road, Dhaka',
@@ -329,6 +331,23 @@ async function verifyCustomerWorkflows() {
     },
   });
   if (internalOrder.response.status !== 201 || internalOrder.data.order.channel !== 'messenger') throw new Error('Internal Messenger order creation failed: ' + JSON.stringify(internalOrder.data));
+  const duplicateInternalOrder = await apiRequest('/internal/tenant/orders', {
+    method: 'POST',
+    internalKey,
+    body: {
+      userId: signup.data.user.id,
+      pageRecordId,
+      senderId: '1234567890',
+      sourceMessageId: 'ci-messenger-order-'+unique,
+      customerName: 'Messenger Buyer',
+      customerPhone: '01712345678',
+      deliveryAddress: '2 Messenger Road, Dhaka',
+      items: [{ productId: product.data.product.id, quantity: 1 }],
+    },
+  });
+  if (duplicateInternalOrder.response.status !== 200 || duplicateInternalOrder.data.duplicate !== true || duplicateInternalOrder.data.order.id !== internalOrder.data.order.id) throw new Error('Duplicate Messenger delivery created a second order');
+  const stockAfterDuplicate = await pool.query("SELECT stock FROM chefox.products WHERE id=$1", [product.data.product.id]);
+  if (stockAfterDuplicate.rows[0].stock !== 2) throw new Error('Duplicate Messenger delivery reserved inventory twice');
   const clearedContext = await apiRequest('/internal/tenant/conversation/get', {
     method: 'POST',
     internalKey,
