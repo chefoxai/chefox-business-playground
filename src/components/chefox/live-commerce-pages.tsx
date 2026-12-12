@@ -22,6 +22,7 @@ type OrderItem = {
   productName: string;
   quantity: number;
   unitPrice: number | string;
+  unitCost: number | string;
   lineTotal: number | string;
 };
 
