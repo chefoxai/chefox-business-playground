@@ -92,6 +92,8 @@ async function verifySchema(label) {
   if (idempotencyColumn.rows.length !== 1) throw new Error(`${label}: Messenger order idempotency column is missing`);
   const storeSettingsTable = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox' AND table_name='store_settings'");
   if (storeSettingsTable.rows.length !== 1) throw new Error(`${label}: store settings table is missing`);
+  const supportTable = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox' AND table_name='support_requests'");
+  if (supportTable.rows.length !== 1) throw new Error(`${label}: support requests table is missing`);
   const pageOwnershipIndex = await pool.query("SELECT indexname FROM pg_indexes WHERE schemaname='chefox' AND indexname='chefox_facebook_pages_global_page_id_unique'");
   if (pageOwnershipIndex.rows.length !== 1) throw new Error(`${label}: global Facebook Page ownership index is missing`);
   const resetSchema = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='chefox' AND table_name='users' AND column_name='session_version'");
