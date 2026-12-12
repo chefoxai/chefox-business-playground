@@ -445,7 +445,7 @@ async function verifyCustomerWorkflows() {
     customerPhone: '01712345678',
     deliveryAddress: '2 Messenger Road, Dhaka',
     // Untrusted AI output must not override the merchant's saved delivery fee.
-    deliveryFee: 999,
+    deliveryFee: 99999,
     items: [{ productId: product.data.product.id, quantity: 1 }],
   };
   // Simulate Meta/n8n retry overlap: both requests arrive before either
