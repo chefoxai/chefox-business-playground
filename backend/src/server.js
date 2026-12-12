@@ -8,6 +8,7 @@ import {
   createHmac, createCipheriv, createDecipheriv,
 } from "node:crypto";
 import { promisify } from "node:util";
+import { normalizePhone } from "./phone.js";
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
@@ -1441,7 +1442,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
     const sameItems = requestedEntries.length === pendingEntries.length && requestedEntries.every(([id,qty],index) => pendingEntries[index]?.[0] === id && pendingEntries[index]?.[1] === qty);
     const sameCustomer = pendingOrder
       && String(pendingOrder.customerName || "").trim().toLowerCase() === customerName.toLowerCase()
-      && String(pendingOrder.customerPhone || "").replace(/\D/g,"") === customerPhone.replace(/\D/g,"")
+      && normalizePhone(pendingOrder.customerPhone) === normalizePhone(customerPhone)
       && String(pendingOrder.deliveryAddress || "").trim().toLowerCase() === deliveryAddress.toLowerCase();
     if (!sameCustomer || !sameItems) {
       await client.query("ROLLBACK");
