@@ -33,6 +33,10 @@ export function AccountPage() {
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false }) as { facebook?: string };
   const [pending, setPending] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState(data.plans[0]?.id || "");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
+  const selectedPlan = data.plans.find((plan) => plan.id === selectedPlanId) || data.plans[0];
+  const selectedAmount = selectedPlan ? (billingCycle === "yearly" ? selectedPlan.yearly_price_bdt : selectedPlan.monthly_price_bdt) : 0;
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const activePackage = data.subscriptions.find((subscription) => subscription.status === "active" && (!subscription.current_period_end || new Date(subscription.current_period_end).getTime() > Date.now()));
@@ -157,11 +161,15 @@ export function AccountPage() {
               {!data.paymentNumbers?.bkash && !data.paymentNumbers?.nagad && <p className="text-xs text-muted-foreground mt-2">Payment destinations are not configured yet. Please contact Chefox AI support before sending money.</p>}
             </div>
             <label className="form-label" htmlFor="planId">Package</label>
-            <select id="planId" name="planId" className="field-select w-full mb-4" required>
+            <select id="planId" name="planId" className="field-select w-full mb-4" required value={selectedPlanId} onChange={(event) => setSelectedPlanId(event.target.value)}>
               {data.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} — {bdt(plan.monthly_price_bdt)}/month · {bdt(plan.yearly_price_bdt)}/year · {plan.max_pages} Pages · {plan.max_products} products · {plan.monthly_ai_messages} AI messages/month</option>)}
             </select>
             <label className="form-label" htmlFor="billingCycle">Billing</label>
-            <select id="billingCycle" name="billingCycle" className="field-select w-full mb-4"><option value="monthly">Monthly</option><option value="yearly">Yearly — save 20%</option></select>
+            <select id="billingCycle" name="billingCycle" className="field-select w-full mb-4" value={billingCycle} onChange={(event) => setBillingCycle(event.target.value as "monthly" | "yearly")}><option value="monthly">Monthly</option><option value="yearly">Yearly — save 20%</option></select>
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 mb-4">
+              <p className="text-xs text-muted-foreground">Amount to pay</p>
+              <p className="text-2xl font-bold tabular-nums">{bdt(selectedAmount)} <span className="text-xs font-normal text-muted-foreground">BDT / {billingCycle === "yearly" ? "year" : "month"}</span></p>
+            </div>
             <label className="form-label" htmlFor="paymentMethod">Payment method</label>
             <select id="paymentMethod" name="paymentMethod" className="field-select w-full mb-4" required>
               {data.paymentNumbers?.bkash && <option value="bkash">bKash</option>}
