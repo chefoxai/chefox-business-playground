@@ -335,6 +335,7 @@ app.post("/api/facebook/connect", auth, authRateLimit(() => "facebook-connect", 
   try {
     const { rows } = await pool.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' AND current_period_end>now() ORDER BY created_at DESC LIMIT 1", [req.user.sub]);
     if (!rows[0]) return fail(res, 403, "Activate a package before connecting a Facebook Page");
+    await pool.query("DELETE FROM chefox.facebook_oauth_states WHERE expires_at<=now()");
     const state = randomBytes(32).toString("hex");
     await pool.query("INSERT INTO chefox.facebook_oauth_states(state,user_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')", [state,req.user.sub]);
     const url = new URL("https://www.facebook.com/" + facebookGraphVersion + "/dialog/oauth");
