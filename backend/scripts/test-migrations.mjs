@@ -37,7 +37,7 @@ async function waitForHealth(child, port, label) {
 async function verifySchema(label) {
   const migrations = await pool.query('SELECT version FROM chefox.schema_migrations ORDER BY version');
   const plans = await pool.query('SELECT slug FROM chefox.plans ORDER BY slug');
-  if (migrations.rows.length !== 6 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency') {
+  if (migrations.rows.length !== 7 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events') {
     throw new Error(`${label}: migration ledger is missing or contains unexpected versions`);
   }
   if (plans.rows.length !== 3) throw new Error(`${label}: expected exactly three seeded plans`);
