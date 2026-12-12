@@ -1030,6 +1030,56 @@ app.patch("/api/orders/:id", auth, async (req, res) => {
   }
 });
 
+app.post("/api/support", authRateLimit(() => "support-request", 5), async (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const category = String(req.body?.category || "general");
+  const subject = String(req.body?.subject || "").trim();
+  const message = String(req.body?.message || "").trim();
+  if (name.length < 2 || name.length > 120) return fail(res, 400, "Enter your name");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
+  if (!["general","billing","technical","account_deletion"].includes(category)) return fail(res, 400, "Choose a valid support category");
+  if (subject.length < 3 || subject.length > 160) return fail(res, 400, "Enter a subject");
+  if (message.length < 10 || message.length > 5000) return fail(res, 400, "Message must be between 10 and 5000 characters");
+  try {
+    const { rows } = await pool.query(
+      "INSERT INTO chefox.support_requests(name,email,category,subject,message) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at",
+      [name,email,category,subject,message],
+    );
+    res.status(201).json({ success: true, request: rows[0] });
+  } catch (error) {
+    console.error("Support request create failed:", error.message);
+    fail(res, 500, "Could not save your support request");
+  }
+});
+
+app.get("/api/admin/support", auth, admin, async (req, res) => {
+  try {
+    const { rows } = await pool.query("SELECT id,name,email,category,subject,message,status,admin_note,created_at,updated_at FROM chefox.support_requests ORDER BY created_at DESC LIMIT 200");
+    res.json({ requests: rows });
+  } catch (error) {
+    console.error("Admin support lookup failed:", error.message);
+    fail(res, 500, "Could not load support requests");
+  }
+});
+
+app.patch("/api/admin/support/:id", auth, admin, async (req, res) => {
+  const status = String(req.body?.status || "");
+  const adminNote = String(req.body?.adminNote || "").trim().slice(0,2000) || null;
+  if (!["open","in_progress","resolved"].includes(status)) return fail(res, 400, "Invalid support request status");
+  try {
+    const { rows } = await pool.query(
+      "UPDATE chefox.support_requests SET status=$1,admin_note=$2,updated_at=now(),resolved_at=CASE WHEN $1='resolved' THEN now() ELSE NULL END WHERE id=$3 RETURNING id,status,admin_note,updated_at,resolved_at",
+      [status,adminNote,req.params.id],
+    );
+    if (!rows[0]) return fail(res, 404, "Support request not found");
+    res.json({ request: rows[0] });
+  } catch (error) {
+    console.error("Admin support update failed:", error.message);
+    fail(res, 500, "Could not update support request");
+  }
+});
+
 app.get("/api/admin/overview", auth, admin, async (_req, res) => {
   try {
     const [profiles, subscriptions, pages] = await Promise.all([
