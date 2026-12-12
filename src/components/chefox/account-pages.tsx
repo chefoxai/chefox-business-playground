@@ -21,6 +21,7 @@ const statusLabel: Record<string, string> = {
   pending_review: "Payment under review",
   active: "Active",
   rejected: "Needs attention",
+  expired: "Expired",
   connected: "Connected",
   automation_active: "Automation active",
   paused: "Paused",
@@ -34,7 +35,7 @@ export function AccountPage() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const activePackage = data.subscriptions.find((subscription) => subscription.status === "active");
+  const activePackage = data.subscriptions.find((subscription) => subscription.status === "active" && (!subscription.current_period_end || new Date(subscription.current_period_end).getTime() > Date.now()));
 
   async function purchase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,7 +122,7 @@ export function AccountPage() {
         <section className="chart-panel mt-6 !p-0 overflow-hidden">
           <div className="p-5 border-b"><h2 className="font-semibold">Your purchases</h2></div>
           <div className="table-scroll"><table className="data-table"><thead><tr><th>PACKAGE</th><th>AMOUNT</th><th>PAYMENT</th><th>TRANSACTION</th><th>STATUS</th></tr></thead><tbody>
-            {data.subscriptions.map((subscription) => <tr key={subscription.id}><td>{subscription.plans?.name}<br /><span className="text-muted-foreground">{subscription.billing_cycle}</span></td><td>{bdt(subscription.amount_bdt)}</td><td>{subscription.payment_method}<br /><span className="text-muted-foreground">{subscription.sender_number}</span></td><td>{subscription.transaction_id}</td><td><span className="status">{statusLabel[subscription.status]}</span>{subscription.admin_note && <small className="block mt-2 text-muted-foreground">{subscription.admin_note}</small>}</td></tr>)}
+            {data.subscriptions.map((subscription) => <tr key={subscription.id}><td>{subscription.plans?.name}<br /><span className="text-muted-foreground">{subscription.billing_cycle}</span>{subscription.current_period_end && <small className="block mt-1 text-muted-foreground">Valid until {new Date(subscription.current_period_end).toLocaleDateString("en-BD")}</small>}</td><td>{bdt(subscription.amount_bdt)}</td><td>{subscription.payment_method}<br /><span className="text-muted-foreground">{subscription.sender_number}</span></td><td>{subscription.transaction_id}</td><td><span className="status">{statusLabel[subscription.status]}</span>{subscription.admin_note && <small className="block mt-2 text-muted-foreground">{subscription.admin_note}</small>}</td></tr>)}
             {!data.subscriptions.length && <tr><td colSpan={5}>No package purchases yet.</td></tr>}
           </tbody></table></div>
         </section>
