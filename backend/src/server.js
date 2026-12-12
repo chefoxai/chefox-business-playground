@@ -710,9 +710,7 @@ app.post("/api/orders", auth, async (req, res) => {
   const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
   const channel = String(req.body?.channel || "manual");
   const notes = String(req.body?.notes || "").trim().slice(0, 1000) || null;
-  // Until a seller-configurable delivery policy exists, Messenger orders
-  // must not accept a delivery fee invented by the AI model or webhook payload.
-  const deliveryFee = 0;
+  const deliveryFee = Number(req.body?.deliveryFee ?? 0);
   const rawItems = req.body?.items;
   if (customerName.length < 1 || customerName.length > 120) return fail(res, 400, "Enter the customer name");
   if (!/^01[3-9][0-9]{8}$/.test(customerPhone)) return fail(res, 400, "Enter a valid Bangladesh mobile number");
