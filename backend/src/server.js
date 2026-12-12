@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import pg from "pg";
 import {
   randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual,
-  createHmac,
+  createHmac, createCipheriv, createDecipheriv,
 } from "node:crypto";
 import { promisify } from "node:util";
 
@@ -17,11 +17,18 @@ const jwtSecret = process.env.JWT_SECRET;
 const allowedOrigins = (process.env.CORS_ORIGINS || "").split(",").map((v) => v.trim()).filter(Boolean);
 const sessionCookieName = "chefox_session";
 const cookieSecure = process.env.COOKIE_SECURE !== "false";
+const facebookGraphVersion = process.env.FACEBOOK_GRAPH_VERSION || "v27.0";
+const facebookAppId = process.env.FACEBOOK_APP_ID || "";
+const facebookAppSecret = process.env.FACEBOOK_APP_SECRET || "";
+const facebookRedirectUri = process.env.FACEBOOK_REDIRECT_URI || "";
+const facebookVerifyToken = process.env.FACEBOOK_VERIFY_TOKEN || "";
+const n8nTenantWebhookUrl = process.env.N8N_TENANT_WEBHOOK_URL || "";
+const n8nTenantWebhookSecret = process.env.N8N_TENANT_WEBHOOK_SECRET || "";
 
 app.disable("x-powered-by");
 // Nginx is the single trusted reverse proxy in front of this API.
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({ limit: "32kb", verify: (req, _res, buffer) => { if (req.originalUrl?.startsWith("/api/public/facebook/webhook")) req.rawBody = Buffer.from(buffer); } }));
 
 // Small per-process throttles for public credential endpoints. For a multi-instance
 // deployment, move these counters to a shared store (for example Redis).
@@ -65,6 +72,38 @@ app.use((req, res, next) => {
   next();
 });
 
+function facebookTokenKey() {
+  const value = process.env.FACEBOOK_TOKEN_ENCRYPTION_KEY || "";
+  if (!/^[a-f0-9]{64}$/i.test(value)) throw new Error("FACEBOOK_TOKEN_ENCRYPTION_KEY must be 64 hexadecimal characters");
+  return Buffer.from(value, "hex");
+}
+function encryptFacebookToken(token) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", facebookTokenKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+  return { ciphertext: ciphertext.toString("base64"), iv: iv.toString("base64"), authTag: cipher.getAuthTag().toString("base64") };
+}
+function decryptFacebookToken(record) {
+  const decipher = createDecipheriv("aes-256-gcm", facebookTokenKey(), Buffer.from(record.access_token_iv, "base64"));
+  decipher.setAuthTag(Buffer.from(record.access_token_auth_tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(record.access_token_ciphertext, "base64")), decipher.final()]).toString("utf8");
+}
+async function facebookGraphGet(path, params = {}) {
+  const url = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + path);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
+  const response = await fetch(url);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.error) throw new Error("Meta Graph API request failed");
+  return data;
+}
+async function subscribeFacebookPage(pageId, pageToken) {
+  const url = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + pageId + "/subscribed_apps");
+  url.searchParams.set("subscribed_fields", "messages,messaging_postbacks");
+  url.searchParams.set("access_token", pageToken);
+  const response = await fetch(url, { method: "POST" });
+  const data = await response.json().catch(() => ({}));
+  return response.ok && data.success === true;
+}
 function fail(res, status, message) { return res.status(status).json({ error: message }); }
 function readCookie(req, name) {
   const raw = req.headers.cookie || "";
