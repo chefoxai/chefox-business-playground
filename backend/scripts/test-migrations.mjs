@@ -185,6 +185,18 @@ async function verifyCustomerWorkflows() {
   }
 
   const starterPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1");
+  const payment = await apiRequest('/api/subscriptions', {
+    method: 'POST', cookie,
+    body: { planId: starterPlan.rows[0].id, billingCycle: 'monthly', paymentMethod: 'bkash', senderNumber: '01712345678', transactionId: 'CI-PAY-' + unique },
+  });
+  if (payment.response.status !== 201 || payment.data.subscription?.status !== 'pending_review') {
+    throw new Error('Customer payment submission failed: ' + JSON.stringify(payment.data));
+  }
+  const duplicatePayment = await apiRequest('/api/subscriptions', {
+    method: 'POST', cookie,
+    body: { planId: starterPlan.rows[0].id, billingCycle: 'monthly', paymentMethod: 'bkash', senderNumber: '01712345678', transactionId: 'CI-PAY-' + unique },
+  });
+  if (duplicatePayment.response.status !== 409) throw new Error('Duplicate merchant transaction ID was accepted');
   await pool.query(
     "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status,current_period_start,current_period_end) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'active',now(),now()+interval '1 month')",
     [signup.data.user.id,starterPlan.rows[0].id,'CI-'+unique],
