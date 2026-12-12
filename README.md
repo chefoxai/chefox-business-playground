@@ -13,7 +13,7 @@ Chefox AI is an ecommerce SaaS workspace for Facebook-first businesses. The curr
 
 ## Customer features
 
-- Signup/login with HttpOnly cookie sessions.
+- Signup with one-time email verification, login with HttpOnly cookie sessions, and Resend-powered password recovery.
 - Manual bKash/Nagad payment submission and admin approval.
 - Monthly/yearly package validity and plan quotas.
 - Customer-owned product catalog, selling price, unit cost and stock.
@@ -64,5 +64,5 @@ Never run `docker compose down -v` or remove the `n8n_data` volume during SaaS d
 - The shared n8n workflow must be imported, configured and activated in the private n8n editor before AI replies and Messenger order collection run.
 - Messenger attachments, voice/image understanding, human handover, automated returns and courier booking are not implemented.
 - Gross profit excludes delivery charges, payment fees, advertising and other operating expenses.
-- Password recovery is available through Resend when a verified sender and private API key are configured; email verification and self-service account deletion are not implemented.
+- Email verification and password recovery require a verified Resend sender plus private `RESEND_API_KEY` and `EMAIL_FROM` settings; self-service account deletion is not implemented.
 - The local PC, Docker services and Cloudflare Tunnel must stay online for the public API and automations to work.
