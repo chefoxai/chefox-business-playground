@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, Facebook, Package, ShieldCheck, UserRound } from "lucide-react";
-import { getAccountOverview, getAdminOverview, reviewSubscription, startFacebookConnection, submitPurchase, updatePageAutomation } from "@/lib/chefox/account.functions";
+import { getAccountOverview, getAdminOverview, reviewSubscription, startFacebookConnection, submitPurchase, updatePageAutomation, disconnectFacebookPage } from "@/lib/chefox/account.functions";
 import { bdt } from "@/lib/chefox/plans";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +55,23 @@ export function AccountPage() {
       await queryClient.invalidateQueries({ queryKey: ["account-overview"] });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not submit payment");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function disconnectPage(pageId: string, pageName: string) {
+    if (!window.confirm("Disconnect " + pageName + "? Chefox will delete its stored Page token and Messenger activity history from this workspace.")) return;
+    setPending(true);
+    setError("");
+    setMessage("");
+    try {
+      await disconnectFacebookPage(pageId);
+      setMessage(pageName + " has been disconnected.");
+      await queryClient.invalidateQueries({ queryKey: ["account-overview"] });
+      await refetch();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not disconnect Facebook Page");
     } finally {
       setPending(false);
     }
@@ -129,9 +146,9 @@ export function AccountPage() {
 
         <section className="chart-panel mt-6 !p-0 overflow-hidden">
           <div className="p-5 border-b"><h2 className="font-semibold">Your Facebook Pages</h2></div>
-          <div className="table-scroll"><table className="data-table"><thead><tr><th>PAGE</th><th>PAGE ID</th><th>AUTOMATION</th></tr></thead><tbody>
-            {data.pages.map((page) => <tr key={page.id}><td>{page.page_url ? <a className="text-primary" href={page.page_url} target="_blank" rel="noreferrer">{page.page_name}</a> : page.page_name}</td><td>{page.page_id}</td><td><span className="status">{statusLabel[page.status]}</span>{!page.webhook_subscribed && <small className="block mt-2 text-muted-foreground">{statusLabel.webhook_pending}</small>}</td></tr>)}
-            {!data.pages.length && <tr><td colSpan={3}>No Facebook Pages connected yet.</td></tr>}
+          <div className="table-scroll"><table className="data-table"><thead><tr><th>PAGE</th><th>PAGE ID</th><th>AUTOMATION</th><th>ACTION</th></tr></thead><tbody>
+            {data.pages.map((page) => <tr key={page.id}><td>{page.page_url ? <a className="text-primary" href={page.page_url} target="_blank" rel="noreferrer">{page.page_name}</a> : page.page_name}</td><td>{page.page_id}</td><td><span className="status">{statusLabel[page.status]}</span>{!page.webhook_subscribed && <small className="block mt-2 text-muted-foreground">{statusLabel.webhook_pending}</small>}</td><td><Button size="sm" variant="outline" disabled={pending} onClick={() => void disconnectPage(page.id,page.page_name)}>Disconnect</Button></td></tr>)}
+            {!data.pages.length && <tr><td colSpan={4}>No Facebook Pages connected yet.</td></tr>}
           </tbody></table></div>
         </section>
         <Button variant="ghost" className="mt-5" onClick={() => void refetch()}>Refresh account</Button>
