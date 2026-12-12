@@ -5,7 +5,7 @@ export const Route = createFileRoute("/dashboard/analytics")({
   head: () =>
     pageHead(
       "Business analytics",
-      "Explore business analytics in the your live Chefox AI workspace.",
+      "Live sales analytics from your Chefox AI workspace.",
     ),
   component: LiveAnalyticsPage,
 });
