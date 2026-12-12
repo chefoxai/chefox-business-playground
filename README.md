@@ -13,7 +13,7 @@ Chefox AI is an ecommerce SaaS workspace for Facebook-first businesses. The curr
 
 ## Customer features
 
-- Signup with one-time email verification, login with HttpOnly cookie sessions, and Resend-powered password recovery.
+- Signup with required Terms/Privacy acceptance, one-time email verification, login with HttpOnly cookie sessions, and Resend-powered password recovery.
 - Manual bKash/Nagad payment submission and admin approval.
 - Monthly/yearly package validity and plan quotas.
 - Customer-owned product catalog, selling price, unit cost and stock.
