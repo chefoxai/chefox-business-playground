@@ -62,5 +62,5 @@ The API encrypts Page access tokens using AES-256-GCM. Keep a protected backup o
 
 - The initial workflow supports text messages only. Attachments, voice/image understanding, automated returns and human handover are not implemented.
 - Messenger order collection is available only on Business and Premium packages. Starter supports AI product replies, not AI order creation.
-- Delivery fee is currently fixed at zero until merchant delivery settings are implemented.
+- Merchants configure a flat delivery fee and optional free-delivery threshold in Dashboard → Account & integrations. The API calculates fees from saved merchant settings for manual and Messenger orders; AI-generated delivery-fee values are ignored.
 - bKash/Nagad package payments are manually reviewed; automatic recurring card billing is not implemented.
