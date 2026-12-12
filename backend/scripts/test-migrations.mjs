@@ -175,7 +175,7 @@ async function verifyCustomerWorkflows() {
   const savedDeliverySettings = await apiRequest('/api/store/settings', {
     method: 'PATCH',
     cookie,
-    body: { deliveryFee: 999, freeDeliveryThreshold: 200 },
+    body: { deliveryFee: 45, freeDeliveryThreshold: 200 },
   });
   if (savedDeliverySettings.response.status !== 200) throw new Error('Merchant delivery settings could not be saved');
   const order = await apiRequest('/api/orders', {
@@ -444,7 +444,7 @@ async function verifyCustomerWorkflows() {
     customerName: 'Messenger Buyer',
     customerPhone: '01712345678',
     deliveryAddress: '2 Messenger Road, Dhaka',
-    // Untrusted AI output must not invent a delivery fee before seller settings exist.
+    // Untrusted AI output must not override the merchant's saved delivery fee.
     deliveryFee: 999,
     items: [{ productId: product.data.product.id, quantity: 1 }],
   };
@@ -459,8 +459,8 @@ async function verifyCustomerWorkflows() {
   if (!internalOrder || internalOrder.data.order.channel !== 'messenger') {
     throw new Error('Concurrent Messenger order creation failed: ' + JSON.stringify(concurrentAttempts.map((attempt) => ({ status: attempt.response.status, data: attempt.data }))));
   }
-  if (Number(internalOrder.data.order.total) !== 100) {
-    throw new Error('AI-generated delivery fee was incorrectly added to a Messenger order');
+  if (Number(internalOrder.data.order.total) !== 145) {
+    throw new Error('Messenger order did not use the merchant delivery fee instead of the AI-supplied fee');
   }
   if (!duplicateInternalOrder || duplicateInternalOrder.data.order.id !== internalOrder.data.order.id) {
     throw new Error('Concurrent duplicate Messenger delivery did not return the existing order: ' + JSON.stringify(concurrentAttempts.map((attempt) => ({ status: attempt.response.status, data: attempt.data }))));
