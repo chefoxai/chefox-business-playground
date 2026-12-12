@@ -56,6 +56,19 @@ implement state/CSRF validation, least-privilege Meta permissions, encrypted tok
 using a key kept outside PostgreSQL, token rotation/revocation handling, per-user ownership
 checks, and tests proving secrets never appear in API responses or logs.
 
+## Databases created from an earlier draft schema
+
+An earlier draft of the initial schema included `chefox.facebook_page_secrets` with a plaintext
+`access_token` column. Removing that table definition from the current initial migration does
+not automatically remove the table from a database where the older draft was already applied.
+The migration runner intentionally does not drop existing tables or rows.
+
+Before using a database that may have run that earlier draft, inspect only whether the legacy
+table exists and how many rows it contains; never print or export token values. If it is empty,
+it can be removed in a separately reviewed migration. If it contains rows, stop the rollout and
+plan a controlled encryption-and-rotation procedure before removing the old storage. Do not
+copy token values into logs, chat, tickets, or unencrypted backups.
+
 ## Current launch limitations
 
 - Signup does not yet verify email addresses.
