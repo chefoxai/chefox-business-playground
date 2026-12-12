@@ -135,6 +135,34 @@ async function verifyCustomerWorkflows() {
   if (overLimitProduct.response.status !== 403) throw new Error('Starter product limit was not enforced');
   await pool.query("UPDATE chefox.plans SET max_products=100 WHERE slug='starter'");
 
+  // Two simultaneous creates must not both pass a one-product subscription quota.
+  const raceSignup = await apiRequest('/api/auth/signup', {
+    method: 'POST',
+    body: {
+      fullName: 'CI Concurrent Customer',
+      username: `race_${unique}`,
+      email: `race-${unique}@example.test`,
+      password: 'ci-test-password-123',
+    },
+  });
+  if (raceSignup.response.status !== 201) throw new Error('Concurrent quota test signup failed');
+  const raceCookie = raceSignup.response.headers.get('set-cookie')?.split(';', 1)[0];
+  await pool.query(
+    "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status,current_period_start,current_period_end) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'active',now(),now()+interval '1 month')",
+    [raceSignup.data.user.id,starterPlan.rows[0].id,'CI-RACE-'+unique],
+  );
+  await pool.query("UPDATE chefox.plans SET max_products=1 WHERE slug='starter'");
+  const concurrentProducts = await Promise.all([1, 2].map((number) => apiRequest('/api/products', {
+    method: 'POST',
+    cookie: raceCookie,
+    body: { name: `Concurrent item ${number}`, sku: `RACE-${unique}-${number}`, price: 25, stock: 1 },
+  })));
+  const concurrentCreated = concurrentProducts.filter((item) => item.response.status === 201).length;
+  const concurrentBlocked = concurrentProducts.filter((item) => item.response.status === 403).length;
+  if (concurrentCreated !== 1 || concurrentBlocked !== 1) {
+    throw new Error('Concurrent product requests bypassed the subscription quota: ' + JSON.stringify(concurrentProducts.map((item) => ({ status: item.response.status, data: item.data }))));
+  }
+  await pool.query("UPDATE chefox.plans SET max_products=100 WHERE slug='starter'");
 
   const order = await apiRequest('/api/orders', {
     method: 'POST',
