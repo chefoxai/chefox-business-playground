@@ -1374,7 +1374,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
   const customerPhone = String(req.body?.customerPhone || "").trim();
   const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
   const confirmationMessage = String(req.body?.confirmationMessage || "").trim().toLowerCase();
-  const explicitlyConfirmed = /^(?:yes|yeah|yep|ok(?:ay)?|confirm(?:ed)?|go ahead|place (?:the )?order|হ্যাঁ|জি|জ্বি|ঠিক আছে|নিশ্চিত|কনফার্ম)(?:[\\s,!.?।]|$)/iu.test(confirmationMessage);
+  const explicitlyConfirmed = /^(?:yes|yeah|yep|ok(?:ay)?|confirm(?:ed)?|go ahead|place (?:the )?order|হ্যাঁ|জি|জ্বি|ঠিক আছে|নিশ্চিত|কনফার্ম)(?:[\s,!.?।]|$)/iu.test(confirmationMessage);
   if (!explicitlyConfirmed) return fail(res, 409, "Customer confirmation is required before creating a Messenger order");
   // Delivery fees are calculated server-side from merchant settings, never from AI input.
   let deliveryFee = 0;
