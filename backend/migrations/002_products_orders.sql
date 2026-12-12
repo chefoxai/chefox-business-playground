@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS chefox.orders (
   delivery_address text NOT NULL,
   channel text NOT NULL DEFAULT 'manual' CHECK (channel IN ('manual','messenger','website')),
   status text NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Processing','Delivered','Cancelled','Returned')),
+  stock_reserved boolean NOT NULL DEFAULT true,
   subtotal numeric(12,2) NOT NULL CHECK (subtotal >= 0),
   delivery_fee numeric(12,2) NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0),
   total numeric(12,2) NOT NULL CHECK (total >= 0),
