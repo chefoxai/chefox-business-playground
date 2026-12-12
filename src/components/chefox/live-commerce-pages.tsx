@@ -522,6 +522,8 @@ type SettingsSummary = {
   profile: { full_name: string; username: string; email: string };
   subscriptions: SubscriptionSummary[];
   pages: { id:string; page_name:string; status:string; webhook_subscribed:boolean }[];
+  plans: { slug:string; max_pages:number; max_products:number; monthly_ai_messages:number }[];
+  usage: { products:number; pages:number; monthly_ai_messages:number };
 };
 
 export function LiveSettingsPage() {
@@ -541,10 +543,17 @@ export function LiveSettingsPage() {
       <PageTitle title="Account & integrations" description="Review your profile, active package and connected Pages." />
       {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
       {loading ? <p className="text-sm text-muted-foreground">Loading account settings…</p> : data && (
+        <>
+        <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 mb-5">
+          <div className="metric"><div className="metric-label">Products used</div><div className="metric-value">{data.usage.products}</div></div>
+          <div className="metric"><div className="metric-label">Facebook Pages connected</div><div className="metric-value">{data.usage.pages}</div></div>
+          <div className="metric"><div className="metric-label">AI messages this month</div><div className="metric-value">{data.usage.monthly_ai_messages}</div></div>
+        </div>
         <div className="grid lg:grid-cols-2 gap-5">
           <div className="chart-panel"><h2 className="font-semibold mb-4">Account profile</h2><div className="py-3 border-b"><p className="text-xs text-muted-foreground">Name</p><p className="text-sm mt-1">{data.profile.full_name}</p></div><div className="py-3 border-b"><p className="text-xs text-muted-foreground">Username</p><p className="text-sm mt-1">@{data.profile.username}</p></div><div className="py-3"><p className="text-xs text-muted-foreground">Email</p><p className="text-sm mt-1">{data.profile.email}</p></div><Button asChild className="mt-4"><Link to="/account">Manage account and payments</Link></Button></div>
           <div className="chart-panel"><h2 className="font-semibold mb-4">Connected Facebook Pages</h2>{data.pages.length ? data.pages.map((page)=><div key={page.id} className="py-3 border-b last:border-0"><p className="text-sm font-semibold">{page.page_name}</p><p className="text-xs text-muted-foreground mt-1">{page.status} · {page.webhook_subscribed ? "Webhook subscribed" : "Webhook needs setup"}</p></div>) : <p className="text-sm text-muted-foreground">No Pages connected yet.</p>}<Button asChild variant="outline" className="mt-4"><Link to="/account">Connect Facebook Page</Link></Button></div>
         </div>
+        </>
       )}
     </>
   );
