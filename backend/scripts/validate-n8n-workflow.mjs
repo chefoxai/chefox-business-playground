@@ -20,7 +20,7 @@ if (!createOrderNode?.parameters?.jsonBody?.includes("sourceMessageId")) throw n
 if (!createOrderNode?.parameters?.jsonBody?.includes("confirmationMessage")) throw new Error("Raw customer confirmation is not forwarded to the API");
 if (createOrderNode.onError !== "continueRegularOutput") throw new Error("Order validation errors must return a safe Messenger response");
 const promptCode = workflow.nodes.find((node) => node.name === "Build AI Prompt")?.parameters?.jsCode || "";
-if (!/explicitly confirms/i.test(promptCode) || !/pending order/i.test(promptCode)) throw new Error("AI prompt must require explicit confirmation of the pending order");
+if (!/explicitly confirms/i.test(promptCode) || !/pending order/i.test(promptCode) || !promptCode.includes("context.pendingOrder")) throw new Error("AI prompt must store and require explicit confirmation of the pending order");
 if (!promptCode.includes("storeSettings") || !promptCode.includes("deliveryPolicy")) throw new Error("AI prompt must receive the merchant's saved delivery policy");
 if (promptCode.includes('"deliveryFee":number')) throw new Error("AI must not generate delivery fees");
 const confirmationCode = workflow.nodes.find((node) => node.name === "Build Order Confirmation")?.parameters?.jsCode || "";
