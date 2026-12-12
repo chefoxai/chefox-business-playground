@@ -9,20 +9,22 @@ fi
 PRODUCTION=false
 [[ "$MODE" == "--production" ]] && PRODUCTION=true
 
-if [[ ! -f .env ]]; then
-  echo "ERROR: .env is missing. Copy .env.example to .env and configure it privately." >&2
+ENV_FILE="${CHEFOX_ENV_FILE:-$PWD/.env}"
+if [[ ! -f "$ENV_FILE" ]]; then
+  echo "ERROR: environment file is missing. Set CHEFOX_ENV_FILE or configure .env privately." >&2
   exit 1
 fi
 
 # Parse dotenv values without sourcing or executing the file.
-python3 - "$PRODUCTION" <<'PY'
+python3 - "$PRODUCTION" "$ENV_FILE" <<'PY'
 import re
 import sys
 from pathlib import Path
 
 production = sys.argv[1] == "true"
+env_file = Path(sys.argv[2])
 values = {}
-for raw in Path(".env").read_text(encoding="utf-8").splitlines():
+for raw in env_file.read_text(encoding="utf-8").splitlines():
     line = raw.strip()
     if not line or line.startswith("#") or "=" not in line:
         continue
@@ -111,7 +113,7 @@ if errors:
     sys.exit(1)
 print("Private .env checks passed; no secret values were displayed.")
 PY
-if [[ "$(stat -c '%a' .env 2>/dev/null || echo unknown)" != "600" ]]; then
+if [[ "$(stat -c '%a' "$ENV_FILE" 2>/dev/null || echo unknown)" != "600" ]]; then
   echo "WARN: consider running chmod 600 .env so local secrets are readable only by your WSL user."
 fi
 
@@ -122,9 +124,20 @@ echo "Checking the existing n8n_data volume..."
 docker volume inspect n8n_data >/dev/null
 
 echo "Validating base Docker Compose configuration..."
-docker compose -f docker-compose.yml config --quiet
+docker compose --env-file "$ENV_FILE" -f docker-compose.yml config --quiet
 
-if grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.{8,}$' .env; then
+if grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.{8,}; then
+  echo "Validating Cloudflare Tunnel overlay..."
+  docker compose --env-file "$ENV_FILE" -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
+elif [[ "$PRODUCTION" == true ]]; then
+  echo "ERROR: Cloudflare Tunnel token is required for production." >&2
+  exit 1
+else
+  echo "WARN: Cloudflare Tunnel overlay not checked because no tunnel token is configured."
+fi
+
+echo "Preflight completed. No containers, volumes, migrations, or credentials were changed."
+ "$ENV_FILE"; then
   echo "Validating Cloudflare Tunnel overlay..."
   docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
 elif [[ "$PRODUCTION" == true ]]; then
