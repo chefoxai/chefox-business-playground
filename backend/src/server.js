@@ -816,6 +816,20 @@ app.patch("/api/admin/subscriptions/:id", auth, admin, async (req, res) => {
   if (!["active","rejected"].includes(status)) return fail(res, 400, "Invalid subscription status");
   if (String(adminNote).length > 300) return fail(res, 400, "Admin note is too long");
   try {
+    if (status === "active") {
+      const { rows: targetPlans } = await pool.query(
+        "SELECT s.user_id,p.max_pages,p.max_products FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.id=$1",
+        [req.params.id],
+      );
+      if (!targetPlans[0]) return fail(res, 404, "Subscription not found");
+      const { rows: resourceCounts } = await pool.query(
+        "SELECT (SELECT count(*)::int FROM chefox.facebook_pages WHERE user_id=$1) AS pages,(SELECT count(*)::int FROM chefox.products WHERE user_id=$1 AND active=true) AS products",
+        [targetPlans[0].user_id],
+      );
+      if (resourceCounts[0].pages > targetPlans[0].max_pages || resourceCounts[0].products > targetPlans[0].max_products) {
+        return fail(res, 409, "Customer resources exceed this package's limits. Disconnect extra Pages or archive products before approving the downgrade.");
+      }
+    }
     const { rowCount } = await pool.query(
       "WITH target AS MATERIALIZED (SELECT s.user_id FROM chefox.subscriptions s JOIN chefox.users u ON u.id=s.user_id WHERE s.id=$3 FOR UPDATE OF s,u), expired AS (UPDATE chefox.subscriptions SET status='expired' WHERE user_id=(SELECT user_id FROM target) AND status='active' AND id<>$3 AND $1='active') UPDATE chefox.subscriptions s SET status=$1,admin_note=$2,reviewed_at=now(),current_period_start=CASE WHEN $1='active' THEN now() ELSE s.current_period_start END,current_period_end=CASE WHEN $1='active' THEN now()+CASE WHEN s.billing_cycle='yearly' THEN interval '1 year' ELSE interval '1 month' END ELSE s.current_period_end END,approved_by=CASE WHEN $1='active' THEN $4 ELSE s.approved_by END FROM target WHERE s.id=$3",
       [status, String(adminNote).trim() || null, req.params.id, req.user.sub],
