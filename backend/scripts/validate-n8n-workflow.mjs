@@ -22,6 +22,7 @@ if (createOrderNode.onError !== "continueRegularOutput") throw new Error("Order 
 const promptCode = workflow.nodes.find((node) => node.name === "Build AI Prompt")?.parameters?.jsCode || "";
 if (!/explicitly confirms/i.test(promptCode) || !/pending order/i.test(promptCode) || !promptCode.includes("context.pendingOrder")) throw new Error("AI prompt must store and require explicit confirmation of the pending order");
 if (!promptCode.includes("storeSettings") || !promptCode.includes("deliveryPolicy")) throw new Error("AI prompt must receive the merchant's saved delivery policy");
+if (!promptCode.includes("unitPrice") || !promptCode.includes("subtotal") || !promptCode.includes("deliveryFee") || !promptCode.includes("total")) throw new Error("Pending order context must retain the quoted prices and delivery total");
 if (promptCode.includes('"deliveryFee":number')) throw new Error("AI must not generate delivery fees");
 const confirmationCode = workflow.nodes.find((node) => node.name === "Build Order Confirmation")?.parameters?.jsCode || "";
 if (!confirmationCode.includes("delivery_fee") || !confirmationCode.includes("Subtotal:")) throw new Error("Messenger order confirmation must show the merchant delivery fee and subtotal");
