@@ -280,7 +280,7 @@ app.get("/api/account/overview", auth, async (req, res) => {
     const userId = req.user.sub;
     const [profile, subscriptions, pages, plans] = await Promise.all([
       pool.query("SELECT id,full_name,username,email,created_at FROM chefox.users WHERE id=$1", [userId]),
-      pool.query("SELECT s.id,s.billing_cycle,s.amount_bdt,s.payment_method,s.sender_number,s.transaction_id,s.status,s.admin_note,s.created_at,json_build_object('name',p.name,'slug',p.slug) AS plans FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 ORDER BY s.created_at DESC LIMIT 30", [userId]),
+      pool.query("SELECT s.id,s.billing_cycle,s.amount_bdt,s.payment_method,s.sender_number,s.transaction_id,s.status,s.admin_note,s.created_at,s.current_period_start,s.current_period_end,json_build_object('name',p.name,'slug',p.slug) AS plans FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 ORDER BY s.created_at DESC LIMIT 30", [userId]),
       pool.query("SELECT id,page_id,page_name,page_url,status,webhook_subscribed,connected_at FROM chefox.facebook_pages WHERE user_id=$1 ORDER BY connected_at DESC LIMIT 30", [userId]),
       pool.query("SELECT id,slug,name,monthly_price_bdt,yearly_price_bdt FROM chefox.plans WHERE active=true ORDER BY monthly_price_bdt"),
     ]);
@@ -319,7 +319,7 @@ app.post("/api/facebook/connect", auth, authRateLimit(() => "facebook-connect", 
   if (!facebookAppId || !facebookAppSecret || !facebookRedirectUri) return fail(res, 503, "Facebook connection is not configured yet");
   try { facebookTokenKey(); } catch { return fail(res, 503, "Facebook token encryption is not configured yet"); }
   try {
-    const { rows } = await pool.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' ORDER BY created_at DESC LIMIT 1", [req.user.sub]);
+    const { rows } = await pool.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' AND current_period_end>now() ORDER BY created_at DESC LIMIT 1", [req.user.sub]);
     if (!rows[0]) return fail(res, 403, "Activate a package before connecting a Facebook Page");
     const state = randomBytes(32).toString("hex");
     await pool.query("INSERT INTO chefox.facebook_oauth_states(state,user_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')", [state,req.user.sub]);
@@ -391,7 +391,7 @@ app.post("/api/public/facebook/webhook", async (req, res) => {
   for (const entry of entries) {
     const pageId = String(entry.id || "");
     if (!pageId) continue;
-    const { rows } = await pool.query("SELECT p.id,p.user_id,p.page_name,p.status FROM chefox.facebook_pages p WHERE p.page_id=$1 AND p.webhook_subscribed=true AND p.status IN ('connected','automation_active') AND EXISTS (SELECT 1 FROM chefox.subscriptions s WHERE s.user_id=p.user_id AND s.status='active')", [pageId]);
+    const { rows } = await pool.query("SELECT p.id,p.user_id,p.page_name,p.status FROM chefox.facebook_pages p WHERE p.page_id=$1 AND p.webhook_subscribed=true AND p.status IN ('connected','automation_active') AND EXISTS (SELECT 1 FROM chefox.subscriptions s WHERE s.user_id=p.user_id AND s.status='active' AND s.current_period_end>now())", [pageId]);
     const page = rows[0];
     if (!page || page.status === "paused") continue;
     for (const event of (Array.isArray(entry.messaging) ? entry.messaging : [])) {
@@ -655,7 +655,7 @@ app.get("/api/admin/overview", auth, admin, async (_req, res) => {
   try {
     const [profiles, subscriptions, pages] = await Promise.all([
       pool.query("SELECT id,full_name,username,email,created_at FROM chefox.users ORDER BY created_at DESC LIMIT 100"),
-      pool.query("SELECT s.id,s.user_id,s.billing_cycle,s.amount_bdt,s.payment_method,s.sender_number,s.transaction_id,s.status,s.admin_note,s.created_at,json_build_object('name',p.name,'slug',p.slug) AS plans FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id ORDER BY s.created_at DESC LIMIT 100"),
+      pool.query("SELECT s.id,s.user_id,s.billing_cycle,s.amount_bdt,s.payment_method,s.sender_number,s.transaction_id,s.status,s.admin_note,s.created_at,s.current_period_start,s.current_period_end,json_build_object('name',p.name,'slug',p.slug) AS plans FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id ORDER BY s.created_at DESC LIMIT 100"),
       pool.query("SELECT id,user_id,page_id,page_name,page_url,status,webhook_subscribed,connected_at FROM chefox.facebook_pages ORDER BY connected_at DESC LIMIT 100"),
     ]);
     res.json({ forbidden: false, profiles: profiles.rows, subscriptions: subscriptions.rows, pages: pages.rows });
@@ -697,7 +697,7 @@ app.post("/internal/tenant/products", async (req, res) => {
   const userId = String(req.body?.userId || "");
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return fail(res, 400, "Invalid customer");
   try {
-    const { rows } = await pool.query("SELECT id,name,sku,category,description,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND EXISTS (SELECT 1 FROM chefox.subscriptions s WHERE s.user_id=$1 AND s.status='active') ORDER BY name LIMIT 200", [userId]);
+    const { rows } = await pool.query("SELECT id,name,sku,category,description,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND EXISTS (SELECT 1 FROM chefox.subscriptions s WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now()) ORDER BY name LIMIT 200", [userId]);
     res.json({ products: rows });
   } catch (error) {
     console.error("Internal product lookup failed:", error.message);
@@ -793,7 +793,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
   try {
     await client.query("BEGIN");
     const { rows: pageRows } = await client.query("SELECT id FROM chefox.facebook_pages WHERE id=$1 AND user_id=$2 AND status IN ('connected','automation_active') AND webhook_subscribed=true FOR UPDATE", [pageRecordId,userId]);
-    const { rows: activeSubscriptions } = await client.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' LIMIT 1", [userId]);
+    const { rows: activeSubscriptions } = await client.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' AND current_period_end>now() LIMIT 1", [userId]);
     if (!activeSubscriptions[0]) { await client.query("ROLLBACK"); return fail(res, 403, "Customer subscription is not active"); }
     if (!pageRows[0]) { await client.query("ROLLBACK"); return fail(res, 404, "Connected Facebook Page not found"); }
     const productIds = [...quantities.keys()];
