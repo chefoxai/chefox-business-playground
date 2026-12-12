@@ -23,20 +23,14 @@
         "method": "POST",
         "url": "http://api:3001/internal/tenant/products",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-chefox-internal-key",
-              "value": "REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET"
-            }
-          ]
-        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { userId: $node['Tenant Messenger Webhook'].json.body.userId } }}",
         "options": {
           "timeout": 15000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1002",
       "name": "Get Customer Products",
@@ -52,20 +46,14 @@
         "method": "POST",
         "url": "http://api:3001/internal/tenant/conversation/get",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-chefox-internal-key",
-              "value": "REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET"
-            }
-          ]
-        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { userId: $node['Tenant Messenger Webhook'].json.body.userId, pageRecordId: $node['Tenant Messenger Webhook'].json.body.pageRecordId, senderId: $node['Tenant Messenger Webhook'].json.body.senderId } }}",
         "options": {
           "timeout": 15000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1003",
       "name": "Get Conversation Context",
@@ -102,14 +90,8 @@
           "timeout": 30000
         },
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-goog-api-key",
-              "value": "REPLACE_WITH_GEMINI_API_KEY"
-            }
-          ]
-        }
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1005",
       "name": "Generate Structured AI Reply",
@@ -173,20 +155,14 @@
         "method": "POST",
         "url": "http://api:3001/internal/tenant/orders",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-chefox-internal-key",
-              "value": "REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET"
-            }
-          ]
-        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { userId: $node['Parse AI Result'].json.userId, pageRecordId: $node['Parse AI Result'].json.pageRecordId, senderId: $node['Parse AI Result'].json.senderId, sourceMessageId: $node['Parse AI Result'].json.messageId, customerName: $node['Parse AI Result'].json.order.customerName, customerPhone: $node['Parse AI Result'].json.order.customerPhone, deliveryAddress: $node['Parse AI Result'].json.order.deliveryAddress, deliveryFee: $node['Parse AI Result'].json.order.deliveryFee || 0, items: $node['Parse AI Result'].json.order.items } }}",
         "options": {
           "timeout": 15000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1008",
       "name": "Create Messenger Order",
@@ -217,20 +193,14 @@
         "method": "POST",
         "url": "http://api:3001/internal/tenant/conversation/save",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-chefox-internal-key",
-              "value": "REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET"
-            }
-          ]
-        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { userId: $node['Parse AI Result'].json.userId, pageRecordId: $node['Parse AI Result'].json.pageRecordId, senderId: $node['Parse AI Result'].json.senderId, context: $node['Parse AI Result'].json.context } }}",
         "options": {
           "timeout": 15000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1010",
       "name": "Save Conversation Context",
@@ -260,20 +230,14 @@
         "method": "POST",
         "url": "http://api:3001/internal/tenant/send-message",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-chefox-internal-key",
-              "value": "REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET"
-            }
-          ]
-        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { pageRecordId: $json.pageRecordId, senderId: $json.senderId, text: $json.text } }}",
         "options": {
           "timeout": 15000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1012",
       "name": "Send Messenger Reply",
