@@ -358,6 +358,21 @@ export function LiveInboxPage() {
   const [events, setEvents] = useState<InboxEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [retrying, setRetrying] = useState<string | null>(null);
+
+  async function retryEvent(messageId: string) {
+    setRetrying(messageId);
+    setError("");
+    try {
+      await apiRequest("/api/inbox/events/" + encodeURIComponent(messageId) + "/retry", { method: "POST" });
+      const result = await apiRequest<{ events: InboxEvent[] }>("/api/inbox/events");
+      setEvents(result.events);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not retry Messenger event.");
+    } finally {
+      setRetrying(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -382,7 +397,7 @@ export function LiveInboxPage() {
                 <div className="text-right"><span className="status">{event.status}</span><p className="text-[10px] text-muted-foreground mt-2">{new Date(event.received_at).toLocaleString("en-BD")}</p></div>
               </div>
               <p className="text-sm whitespace-pre-wrap">{event.message_text}</p>
-              <p className="text-[10px] text-muted-foreground mt-3">Message ID: {event.message_id}</p>
+              <div className="flex flex-wrap items-center justify-between gap-3 mt-3"><p className="text-[10px] text-muted-foreground">Message ID: {event.message_id}</p>{["failed","pending","received"].includes(event.status) && <Button size="sm" variant="outline" disabled={retrying === event.message_id} onClick={() => void retryEvent(event.message_id)}>{retrying === event.message_id ? "Retrying…" : "Retry automation"}</Button>}</div>
             </article>)}
           </div>
         )}
