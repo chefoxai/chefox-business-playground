@@ -7,6 +7,7 @@
 - [x] Single-use, expiring verification/reset tokens; session revocation on password reset and logout
 - [x] BDT Starter, Business and Premium packages with monthly/yearly periods
 - [x] bKash/Nagad transaction submission and admin approval workflow
+- [x] Atomic per-tenant product, Page and monthly AI quota enforcement; serialized plan approval
 - [x] Tenant-isolated product catalog, cost price and stock management
 - [x] Tenant-isolated orders, inventory reservation, cancellation and return controls
 - [x] Merchant-configured flat delivery fee and free-delivery threshold, applied server-side
@@ -29,6 +30,7 @@
 - [ ] Verify public API health, plans, browser signup/login cookies, Meta OAuth callback and signed webhook round-trip
 - [ ] Test a real Messenger product question and order end-to-end, including stock deduction and customer reply
 - [ ] Configure GitHub Pages custom domain in repository settings, complete apex/www DNS and set the production API URL; deploy only after the API hostname is live
+- [ ] Review legal business identity/contact details, refund/cancellation terms, Privacy Policy and Terms before public signup
 - [ ] Verify admin bootstrap, payment review, database restore procedure and key backup/rotation plan
 - [ ] Add monitoring, alerting, automated off-device backups and a documented recovery procedure
 
