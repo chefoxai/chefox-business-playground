@@ -736,6 +736,98 @@ app.post("/internal/tenant/send-message", async (req, res) => {
     fail(res, 500, "Could not send Messenger reply");
   }
 });
+app.post("/internal/tenant/conversation/get", async (req, res) => {
+  if (!hasValidInternalKey(req)) return fail(res, 401, "Unauthorized");
+  const userId = String(req.body?.userId || "");
+  const pageRecordId = String(req.body?.pageRecordId || "");
+  const senderId = String(req.body?.senderId || "");
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\\d{5,30}$/.test(senderId)) return fail(res, 400, "Invalid conversation key");
+  try {
+    const { rows } = await pool.query("SELECT context FROM chefox.messenger_conversations WHERE user_id=$1 AND page_record_id=$2 AND sender_id=$3", [userId,pageRecordId,senderId]);
+    res.json({ context: rows[0]?.context || {} });
+  } catch (error) {
+    console.error("Conversation lookup failed:", error.message);
+    fail(res, 500, "Could not load conversation");
+  }
+});
+
+app.post("/internal/tenant/conversation/save", async (req, res) => {
+  if (!hasValidInternalKey(req)) return fail(res, 401, "Unauthorized");
+  const userId = String(req.body?.userId || "");
+  const pageRecordId = String(req.body?.pageRecordId || "");
+  const senderId = String(req.body?.senderId || "");
+  const context = req.body?.context;
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\\d{5,30}$/.test(senderId) || !context || typeof context !== "object" || Array.isArray(context)) return fail(res, 400, "Invalid conversation context");
+  if (Buffer.byteLength(JSON.stringify(context), "utf8") > 12000) return fail(res, 413, "Conversation context is too large");
+  try {
+    const { rows } = await pool.query("INSERT INTO chefox.messenger_conversations(user_id,page_record_id,sender_id,context) SELECT $1,$2,$3,$4::jsonb WHERE EXISTS (SELECT 1 FROM chefox.facebook_pages WHERE id=$2 AND user_id=$1) ON CONFLICT(page_record_id,sender_id) DO UPDATE SET context=EXCLUDED.context,updated_at=now() WHERE chefox.messenger_conversations.user_id=EXCLUDED.user_id RETURNING id", [userId,pageRecordId,senderId,JSON.stringify(context)]);
+    if (!rows[0]) return fail(res, 404, "Connected Page not found");
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Conversation save failed:", error.message);
+    fail(res, 500, "Could not save conversation");
+  }
+});
+
+app.post("/internal/tenant/orders", async (req, res) => {
+  if (!hasValidInternalKey(req)) return fail(res, 401, "Unauthorized");
+  const userId = String(req.body?.userId || "");
+  const pageRecordId = String(req.body?.pageRecordId || "");
+  const senderId = String(req.body?.senderId || "");
+  const customerName = String(req.body?.customerName || "").trim();
+  const customerPhone = String(req.body?.customerPhone || "").trim();
+  const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
+  const deliveryFee = Number(req.body?.deliveryFee ?? 0);
+  const rawItems = req.body?.items;
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\\d{5,30}$/.test(senderId)) return fail(res, 400, "Invalid customer or Page");
+  if (!customerName || customerName.length > 120 || !/^01[3-9][0-9]{8}$/.test(customerPhone) || deliveryAddress.length < 5 || deliveryAddress.length > 500) return fail(res, 400, "Customer name, Bangladesh mobile and delivery address are required");
+  if (!Number.isFinite(deliveryFee) || deliveryFee < 0 || !Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 30) return fail(res, 400, "Invalid order details");
+  const quantities = new Map();
+  for (const item of rawItems) {
+    const productId = String(item?.productId || "");
+    const quantity = Number(item?.quantity);
+    if (!/^[0-9a-f-]{36}$/i.test(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000) return fail(res, 400, "Invalid order item");
+    quantities.set(productId,(quantities.get(productId)||0)+quantity);
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: pageRows } = await client.query("SELECT id FROM chefox.facebook_pages WHERE id=$1 AND user_id=$2 AND status IN ('connected','automation_active') AND webhook_subscribed=true FOR UPDATE", [pageRecordId,userId]);
+    if (!pageRows[0]) { await client.query("ROLLBACK"); return fail(res, 404, "Connected Facebook Page not found"); }
+    const productIds = [...quantities.keys()];
+    const { rows: catalog } = await client.query("SELECT id,name,sku,price,stock FROM chefox.products WHERE user_id=$1 AND active=true AND id=ANY($2::uuid[]) FOR UPDATE", [userId,productIds]);
+    if (catalog.length !== productIds.length) { await client.query("ROLLBACK"); return fail(res, 400, "One or more products are unavailable"); }
+    const productMap = new Map(catalog.map((product) => [product.id,product]));
+    const lines = [];
+    let subtotal = 0;
+    for (const [productId,quantity] of quantities) {
+      const product = productMap.get(productId);
+      if (product.stock < quantity) { await client.query("ROLLBACK"); return fail(res, 409, "Insufficient stock for " + product.name); }
+      const unitPrice = Number(product.price);
+      const lineTotal = Number((unitPrice * quantity).toFixed(2));
+      subtotal = Number((subtotal + lineTotal).toFixed(2));
+      lines.push({ product,quantity,unitPrice,lineTotal });
+    }
+    const total = Number((subtotal + deliveryFee).toFixed(2));
+    const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
+    const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation') RETURNING id,order_number,status,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total]);
+    const order = orderRows[0];
+    for (const line of lines) {
+      await client.query("INSERT INTO chefox.order_items(order_id,product_id,product_name,sku,unit_price,quantity,line_total) VALUES($1,$2,$3,$4,$5,$6,$7)", [order.id,line.product.id,line.product.name,line.product.sku,line.unitPrice,line.quantity,line.lineTotal]);
+      await client.query("UPDATE chefox.products SET stock=stock-$1,updated_at=now() WHERE id=$2 AND user_id=$3", [line.quantity,line.product.id,userId]);
+    }
+    await client.query("DELETE FROM chefox.messenger_conversations WHERE user_id=$1 AND page_record_id=$2 AND sender_id=$3", [userId,pageRecordId,senderId]);
+    await client.query("COMMIT");
+    res.status(201).json({ order });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Messenger order creation failed:", error.message);
+    fail(res, 500, "Could not create Messenger order");
+  } finally {
+    client.release();
+  }
+});
+
 app.use((_req, res) => fail(res, 404, "Not found"));
 const currentDir = dirname(fileURLToPath(import.meta.url));
 async function runMigrations() {
