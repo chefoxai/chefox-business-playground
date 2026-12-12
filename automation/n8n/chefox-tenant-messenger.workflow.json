@@ -195,12 +195,13 @@
       "position": [
         1880,
         120
-      ]
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const parsed = $('Parse AI Result').first().json;\nconst order = $input.first().json.order || {};\nconst total = Number(order.total || 0).toLocaleString('en-BD');\nreturn [{ json: { pageRecordId: parsed.pageRecordId, senderId: parsed.senderId, text: parsed.reply + '\\n\\nYour order ' + order.order_number + ' has been created. Total: ৳' + total + '. Thank you!' } }];"
+        "jsCode": "const parsed = $('Parse AI Result').first().json;\nconst result = $input.first().json || {};\nif (!result.order?.order_number) {\n  return [{ json: { pageRecordId: parsed.pageRecordId, senderId: parsed.senderId, text: 'I could not confirm this order yet. Please check the product and quantity, or message the page again for help.' } }];\n}\nconst order = result.order;\nconst total = Number(order.total || 0).toLocaleString('en-BD');\nreturn [{ json: { pageRecordId: parsed.pageRecordId, senderId: parsed.senderId, text: parsed.reply + '\\n\\nYour order ' + order.order_number + ' has been created. Total: ৳' + total + '. Thank you!' } }];"
       },
       "id": "c1f0c8d1-7c1d-4f3a-9d51-9f4f2a2b1009",
       "name": "Build Order Confirmation",
