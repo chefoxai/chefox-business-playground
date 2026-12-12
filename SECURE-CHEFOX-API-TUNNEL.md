@@ -14,15 +14,15 @@ Add one additional published application route on that same tunnel:
 
 Both hostnames reach the same internal Nginx proxy. Nginx routes by the incoming Host header:
 
-- `hooks.chefoxai.com`: only `GET` and `POST /webhook/chefox-facebook-webhook` reach n8n.
-- `api.chefoxai.com`: only `GET /health` and `GET/POST/PATCH/OPTIONS /api/*` reach the API.
-- All other hostnames and paths return 404.
+- `hooks.chefoxai.com`: only `GET` and `POST /webhook/chefox-facebook-webhook` reach the existing GITOS n8n webhook.
+- `api.chefoxai.com`: `GET /health` and `GET/POST/PATCH/DELETE/OPTIONS /api/*` reach the API.
+- Private `/internal/*` endpoints and all other paths/hostnames return 404.
 
 Do not add a public hostname for `n8n`, `postgres`, port 5678, port 5432, or the Docker socket. The API's host port remains loopback-only.
 
 ## Apply the additive Compose overlay
 
-Run from the repository root. This overlay expects the base Compose project to contain services named `api` and `n8n`; it does not edit the base Compose file or n8n volume/database configuration.
+Run from the repository root. The base Compose file uses the existing external SQLite volume `n8n_data`; it does not replace or migrate n8n's database.
 
 First validate without changing running containers:
 
@@ -37,7 +37,7 @@ docker compose -f docker-compose.yml -f docker-compose.webhook.yml up -d webhook
 docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel up -d gitos-webhook-tunnel
 ```
 
-The tunnel connector uses the existing `CLOUDFLARE_TUNNEL_TOKEN` from the git-ignored local `.env`. Never put that token in GitHub, frontend build variables, or chat.
+The tunnel connector uses the existing `CLOUDFLARE_TUNNEL_TOKEN` from the git-ignored local `.env`. Never put that token in GitHub, frontend build variables, or chat. Preserve the current `hooks.chefoxai.com` route when adding the API hostname.
 
 ## API browser authentication
 
@@ -54,47 +54,47 @@ Do not use `*`. The API trusts one reverse-proxy hop; Nginx forwards Cloudflare'
 
 ## Meta Facebook Page connection
 
-The API now includes a customer-authorized Facebook OAuth callback, AES-256-GCM encrypted Page-token storage, Page webhook subscription, and signed Messenger webhook verification.
+Use a **separate new Meta app for Chefox SaaS**. Keep the existing `massanger_automation` app and its GITOS callback on `hooks.chefoxai.com` unchanged; repointing that app's webhook callback would interrupt the existing GITOS workflow. Use a separate test Facebook Page while both automations are active.
 
-Configure these private values in the existing local `.env` (never commit or paste the secrets):
+Configure these private values in the local `.env` (never commit or paste the secrets):
 
-- `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET`: from the Meta app used by Chefox.
-- `FACEBOOK_REDIRECT_URI=https://api.chefoxai.com/api/public/facebook/callback`: add this exact URL to the Meta app's Valid OAuth Redirect URIs.
-- `FACEBOOK_VERIFY_TOKEN`: a long random value entered identically in Meta Webhooks.
+- `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET`: from the new Chefox Meta app.
+- `FACEBOOK_REDIRECT_URI=https://api.chefoxai.com/api/public/facebook/callback`: add this exact URL to the new Meta app's Valid OAuth Redirect URIs.
+- `FACEBOOK_VERIFY_TOKEN`: a long random value entered identically in the new Meta app's Webhooks settings.
 - `FACEBOOK_TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes) used for AES-256-GCM encryption.
 - `FACEBOOK_GRAPH_VERSION=v27.0`.
 - `FRONTEND_URL=https://chefoxai.com`.
 
-In the Meta app, request the required Page permissions (`pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, and `pages_messaging`) and complete App Review / Advanced Access before allowing customers outside the app's roles to connect.
+The OAuth flow requests `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, and `pages_messaging`. Complete Meta App Review / Advanced Access before allowing customers outside the app's roles to connect. Server-side Graph API calls include Meta's `appsecret_proof`.
 
-Set the Page Webhooks callback URL to:
+Set the new app's Page Webhooks callback URL to:
 
 `https://api.chefoxai.com/api/public/facebook/webhook`
 
-Use the same `FACEBOOK_VERIFY_TOKEN`, subscribe the Page object to the `messages` field, and ensure the app is subscribed to each connected Page. The API verifies `X-Hub-Signature-256` using the Meta App Secret before forwarding message events.
+Use the same `FACEBOOK_VERIFY_TOKEN`, subscribe the Page object to `messages`, and ensure the app is subscribed to each connected Page. The API verifies `X-Hub-Signature-256` using the Meta App Secret before forwarding message events.
 
-### Import the shared n8n tenant workflow
+## Import the shared n8n tenant workflow
 
-1. Keep `N8N_TENANT_WEBHOOK_URL=http://n8n:5678/webhook/chefox-tenant-messenger` in the API container environment.
+1. The API defaults to the private Docker URL `http://n8n:5678/webhook/chefox-tenant-messenger`; keep `N8N_TENANT_WEBHOOK_URL` private.
 2. In the private n8n editor, import `automation/n8n/chefox-tenant-messenger.workflow.json`.
-3. In both internal HTTP Request nodes, replace `REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET` with the exact same random secret as `N8N_TENANT_WEBHOOK_SECRET` in the API `.env`.
+3. Replace the internal API secret placeholder in the workflow's internal HTTP Request nodes with the exact same random value as `N8N_TENANT_WEBHOOK_SECRET` in the API `.env`.
 4. In the Gemini node, select a currently supported Gemini model and provide the API key. Do not commit the real key or save it in the workflow JSON.
 5. Test the workflow with a test Page and a test customer before activating it.
 
-The shared workflow handles product questions and multi-turn order collection using each customer's own active catalog and saved conversation context. Completed orders are created transactionally in the customer's workspace and inventory is reserved. Returned/failed order cases still require human review. Attachments, voice messages, image understanding, courier booking and automated return processing are not included in this initial workflow.
+The shared workflow handles text-based product questions and multi-turn order collection for Business and Premium packages. Starter supports product replies but not AI order creation. Orders are created transactionally, delivery pricing is calculated from merchant settings, and a Meta message ID prevents duplicate orders on webhook retry. Failed/pending events can be retried from Messenger activity. Attachments, voice/image understanding, courier booking and automated return processing are not included.
 
-Page tokens are stored only as AES-256-GCM ciphertext, IV, and authentication tag in PostgreSQL. They are never returned to the browser or written to application logs. Back up the encryption key separately from the database; losing it makes stored Page tokens unrecoverable. Rotate the key only with a planned re-encryption procedure.
+Page tokens are stored only as AES-256-GCM ciphertext, IV and authentication tag in PostgreSQL. They are never returned to the browser or written to application logs. Back up the encryption key separately from the database; losing it makes stored Page tokens unrecoverable. Server-side Graph API requests include `appsecret_proof`.
 
-The Messenger webhook forwards verified incoming text events to the internal n8n webhook URL configured by `N8N_TENANT_WEBHOOK_URL`, using `N8N_TENANT_WEBHOOK_SECRET`. The n8n tenant workflow must be imported/configured before automatic AI replies can work. The private API endpoints `/internal/tenant/products` and `/internal/tenant/send-message` are intentionally not routed by the public Nginx configuration.
+The private API endpoints `/internal/tenant/*` are intentionally not routed by the public Nginx configuration.
 
 ## Point GitHub Pages at the API
 
-In GitHub repository settings, open **Secrets and variables → Actions → Variables** and create/update:
+The Pages workflow defaults to `https://api.chefoxai.com`. Optionally, in GitHub repository settings, open **Secrets and variables → Actions → Variables** and set:
 
 - Name: `CHEFOX_API_URL`
 - Value: `https://api.chefoxai.com`
 
-This is a public API origin, not a secret. The existing Pages workflow injects it as `VITE_CHEFOX_API_URL`. Re-run the GitHub Pages deployment after setting the variable.
+This is a public API origin, not a secret. Re-run the GitHub Pages deployment after changing it.
 
 ## Verify
 
@@ -107,6 +107,6 @@ curl -i https://api.chefoxai.com/anything-else
 curl -i https://hooks.chefoxai.com/
 ```
 
-Expected: health and plans return 200, while the two unapproved paths return 404. Confirm the existing Facebook webhook still receives a test event. Then test signup/login from `https://chefoxai.com` in a browser; the API session cookie should be HttpOnly and Secure.
+Expected: health and plans return 200, while the two unapproved paths return 404. Confirm the existing GITOS webhook still receives a test event. Then test signup/login from `https://chefoxai.com` in a browser; the API session cookie should be HttpOnly and Secure.
 
-If the PC, WSL, Docker, API, or tunnel connector is stopped, the local API will be unavailable. This is a self-hosted development deployment, not yet a highly available production service.
+If the PC, WSL, Docker, API, or tunnel connector is stopped, the local API will be unavailable. This is a self-hosted MVP, not yet a highly available production service.
