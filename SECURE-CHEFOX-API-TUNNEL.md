@@ -81,7 +81,7 @@ Use the same `FACEBOOK_VERIFY_TOKEN`, subscribe the Page object to the `messages
 4. In the Gemini node, select a currently supported Gemini model and provide the API key. Do not commit the real key or save it in the workflow JSON.
 5. Test the workflow with a test Page and a test customer before activating it.
 
-This first shared workflow handles product questions using each customer's own active catalog and sends replies through the server-side encrypted Page-token vault. It does not yet create orders from Messenger conversations, maintain multi-turn cart state, or handle attachments. Those are separate workflow features and must not be advertised as active until implemented and tested.
+The shared workflow handles product questions and multi-turn order collection using each customer's own active catalog and saved conversation context. Completed orders are created transactionally in the customer's workspace and inventory is reserved. Returned/failed order cases still require human review. Attachments, voice messages, image understanding, courier booking and automated return processing are not included in this initial workflow.
 
 Page tokens are stored only as AES-256-GCM ciphertext, IV, and authentication tag in PostgreSQL. They are never returned to the browser or written to application logs. Back up the encryption key separately from the database; losing it makes stored Page tokens unrecoverable. Rotate the key only with a planned re-encryption procedure.
 
