@@ -1047,14 +1047,6 @@ app.post("/api/orders", auth, async (req, res) => {
     const freeThreshold = storeSettings[0]?.free_delivery_threshold_bdt === null || storeSettings[0]?.free_delivery_threshold_bdt === undefined ? null : Number(storeSettings[0].free_delivery_threshold_bdt);
     deliveryFee = freeThreshold !== null && subtotal >= freeThreshold ? 0 : configuredFee;
     const total = Number((subtotal + deliveryFee).toFixed(2));
-    const quoteMatches = lines.every((line) => pendingPrices.get(line.product.id) === line.unitPrice)
-      && Number(pendingOrder?.subtotal) === subtotal
-      && Number(pendingOrder?.deliveryFee) === deliveryFee
-      && Number(pendingOrder?.total) === total;
-    if (!quoteMatches) {
-      await client.query("ROLLBACK");
-      return fail(res, 409, "Product prices or delivery fees changed. Ask the customer to review the updated order total and confirm again.");
-    }
     const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
     const { rows: orderRows } = await client.query(
       "INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,order_number,status,subtotal,delivery_fee,total,created_at",
@@ -1461,6 +1453,14 @@ app.post("/internal/tenant/orders", async (req, res) => {
     const freeThreshold = storeSettings[0]?.free_delivery_threshold_bdt === null || storeSettings[0]?.free_delivery_threshold_bdt === undefined ? null : Number(storeSettings[0].free_delivery_threshold_bdt);
     deliveryFee = freeThreshold !== null && subtotal >= freeThreshold ? 0 : configuredFee;
     const total = Number((subtotal + deliveryFee).toFixed(2));
+    const quoteMatches = lines.every((line) => pendingPrices.get(line.product.id) === line.unitPrice)
+      && Number(pendingOrder?.subtotal) === subtotal
+      && Number(pendingOrder?.deliveryFee) === deliveryFee
+      && Number(pendingOrder?.total) === total;
+    if (!quoteMatches) {
+      await client.query("ROLLBACK");
+      return fail(res, 409, "Product prices or delivery fees changed. Ask the customer to review the updated order total and confirm again.");
+    }
     const orderNumber = "CF-" + randomUUID().slice(0,8).toUpperCase();
     const { rows: orderRows } = await client.query("INSERT INTO chefox.orders(user_id,order_number,customer_name,customer_phone,delivery_address,channel,subtotal,delivery_fee,total,notes,source_message_id) VALUES($1,$2,$3,$4,$5,'messenger',$6,$7,$8,'Created from Messenger automation',$9) ON CONFLICT (source_message_id) WHERE source_message_id IS NOT NULL DO NOTHING RETURNING id,order_number,status,channel,subtotal,delivery_fee,total,created_at", [userId,orderNumber,customerName,customerPhone,deliveryAddress,subtotal,deliveryFee,total,sourceMessageId]);
     const order = orderRows[0];
