@@ -231,6 +231,26 @@ async function verifyCustomerWorkflows() {
   });
   if (starterOrderAttempt.response.status !== 403) throw new Error('Starter package was allowed to use Messenger order automation');
 
+  await pool.query("UPDATE chefox.plans SET monthly_ai_messages=1 WHERE slug='starter'");
+  await pool.query(
+    "INSERT INTO chefox.facebook_message_events(message_id,page_record_id,sender_id,message_text,status) VALUES($1,$2,$3,$4,'forwarded')",
+    ['ci-prior-forwarded-'+unique,pageRecordId,'1234567890','previous message'],
+  );
+  const quotaPayload = JSON.stringify({
+    object: 'page',
+    entry: [{ id: '123456789012345', messaging: [{ sender: { id: '1234567890' }, message: { mid: 'ci-quota-'+unique, text: 'Is this available?' }, timestamp: Date.now() }] }],
+  });
+  const quotaSignature = 'sha256=' + createHmac('sha256','ci-test-meta-app-secret').update(quotaPayload).digest('hex');
+  const quotaResponse = await fetch('http://127.0.0.1:3001/api/public/facebook/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': quotaSignature },
+    body: quotaPayload,
+  });
+  if (quotaResponse.status !== 200) throw new Error('Meta webhook quota test request failed');
+  const quotaEvent = await pool.query("SELECT status FROM chefox.facebook_message_events WHERE message_id=$1", ['ci-quota-'+unique]);
+  if (quotaEvent.rows[0]?.status !== 'pending') throw new Error('Monthly AI message quota was not enforced');
+  await pool.query("UPDATE chefox.plans SET monthly_ai_messages=1000 WHERE slug='starter'");
+
   const adminSignup = await apiRequest('/api/auth/signup', {
     method: 'POST',
     body: {
