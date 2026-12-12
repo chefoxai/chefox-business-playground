@@ -36,6 +36,7 @@ jobs:
       PORT: 3001
       COOKIE_SECURE: "false"
       CORS_ORIGINS: http://localhost:8080
+      N8N_TENANT_WEBHOOK_SECRET: ci-only-n8n-internal-secret-at-least-32-chars
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
