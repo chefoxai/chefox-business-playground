@@ -78,6 +78,7 @@ jobs:
           bash -n scripts/backup-local-stack.sh
           bash -n scripts/preflight-local-stack.sh
           bash -n scripts/test-preflight-local-stack.sh
+          bash -n scripts/test-restored-backup.sh
           bash scripts/test-preflight-local-stack.sh
       - name: Validate Nginx proxy configuration
         run: docker run --rm --add-host n8n:127.0.0.1 --add-host api:127.0.0.1 -v "$PWD/infra/webhook-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine nginx -t
