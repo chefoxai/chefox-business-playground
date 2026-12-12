@@ -17,8 +17,7 @@ export function FeaturesPage() {
       <div className="site-width pb-20">
         <FeatureGrid all />
         <p className="demo-notice mt-6">
-          Explore these workflows in the demo. External services are not connected; Instagram and
-          WhatsApp are future integrations.
+          Product and order management are available in your workspace. Messenger AI automation requires Meta App Review and the shared n8n workflow to be configured. Instagram and WhatsApp are future integrations.
         </p>
       </div>
     </SiteShell>
