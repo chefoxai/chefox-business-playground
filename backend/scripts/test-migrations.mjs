@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac } from 'node:crypto';
 import pg from 'pg';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -32,6 +32,27 @@ async function waitForHealth(child, port, label) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   throw new Error(`${label} API did not become healthy within 30 seconds`);
+}
+
+async function verifyMetaWebhook() {
+  const challengeResponse = await fetch("http://127.0.0.1:3001/api/public/facebook/webhook?hub.mode=subscribe&hub.verify_token=ci-test-verify-token&hub.challenge=challenge-123");
+  if (challengeResponse.status !== 200 || await challengeResponse.text() !== "challenge-123") {
+    throw new Error("Meta webhook challenge verification failed");
+  }
+  const payload = JSON.stringify({ object: "page", entry: [] });
+  const signature = "sha256=" + createHmac("sha256", "ci-test-meta-app-secret").update(payload).digest("hex");
+  const validResponse = await fetch("http://127.0.0.1:3001/api/public/facebook/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-hub-signature-256": signature },
+    body: payload,
+  });
+  if (validResponse.status !== 200) throw new Error("Valid Meta webhook signature was rejected");
+  const invalidResponse = await fetch("http://127.0.0.1:3001/api/public/facebook/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-hub-signature-256": "sha256=" + "0".repeat(64) },
+    body: payload,
+  });
+  if (invalidResponse.status !== 401) throw new Error("Invalid Meta webhook signature was accepted");
 }
 
 async function verifySchema(label) {
@@ -305,6 +326,7 @@ try {
   await waitForHealth(restarted, 3001, 'restarted');
   await verifySchema('restart');
   await verifyCustomerWorkflows();
+  await verifyMetaWebhook();
   await stopApi(restarted);
   console.log('PostgreSQL migration concurrency and restart tests passed');
 } finally {
