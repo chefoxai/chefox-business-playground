@@ -43,6 +43,10 @@ jobs:
         run: bun run test
       - name: Check API JavaScript syntax
         run: node --check backend/src/server.js
+      - name: Test PostgreSQL migrations across API restarts
+        run: |
+          npm install --prefix backend --omit=dev
+          node backend/scripts/test-migrations.mjs
       - name: Validate Docker Compose configuration
         env:
           POSTGRES_PASSWORD: ci-only-postgres-password
