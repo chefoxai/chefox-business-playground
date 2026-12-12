@@ -15,6 +15,8 @@ for (const node of workflow.nodes) {
 }
 const webhook = workflow.nodes.find((node) => node.name === "Tenant Messenger Webhook");
 if (webhook?.parameters?.path !== "chefox-tenant-messenger") throw new Error("Unexpected tenant webhook path");
+const createOrderNode = workflow.nodes.find((node) => node.name === "Create Messenger Order");
+if (!createOrderNode?.parameters?.jsonBody?.includes("sourceMessageId")) throw new Error("Messenger order idempotency key is not forwarded to the API");
 for (const name of ["Get Customer Products","Get Conversation Context","Create Messenger Order","Save Conversation Context","Send Messenger Reply"]) {
   if (!names.has(name)) throw new Error("Missing required workflow node: " + name);
 }
