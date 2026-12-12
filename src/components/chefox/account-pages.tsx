@@ -24,6 +24,7 @@ const statusLabel: Record<string, string> = {
   connected: "Connected",
   automation_active: "Automation active",
   paused: "Paused",
+  webhook_pending: "Webhook setup required",
 };
 
 export function AccountPage() {
@@ -128,7 +129,7 @@ export function AccountPage() {
         <section className="chart-panel mt-6 !p-0 overflow-hidden">
           <div className="p-5 border-b"><h2 className="font-semibold">Your Facebook Pages</h2></div>
           <div className="table-scroll"><table className="data-table"><thead><tr><th>PAGE</th><th>PAGE ID</th><th>AUTOMATION</th></tr></thead><tbody>
-            {data.pages.map((page) => <tr key={page.id}><td>{page.page_url ? <a className="text-primary" href={page.page_url} target="_blank" rel="noreferrer">{page.page_name}</a> : page.page_name}</td><td>{page.page_id}</td><td><span className="status">{statusLabel[page.status]}</span></td></tr>)}
+            {data.pages.map((page) => <tr key={page.id}><td>{page.page_url ? <a className="text-primary" href={page.page_url} target="_blank" rel="noreferrer">{page.page_name}</a> : page.page_name}</td><td>{page.page_id}</td><td><span className="status">{statusLabel[page.status]}</span>{!page.webhook_subscribed && <small className="block mt-2 text-muted-foreground">{statusLabel.webhook_pending}</small>}</td></tr>)}
             {!data.pages.length && <tr><td colSpan={3}>No Facebook Pages connected yet.</td></tr>}
           </tbody></table></div>
         </section>
