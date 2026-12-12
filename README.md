@@ -42,7 +42,7 @@ See [LOCAL-DOCKER-SETUP.md](LOCAL-DOCKER-SETUP.md) for the existing WSL/Docker a
 Before any upgrade, create a backup:
 
 ```sh
-./scripts/backup-local-stack.sh
+bash scripts/backup-local-stack.sh
 ```
 
 Never run `docker compose down -v` or remove the `n8n_data` volume during SaaS deployment.
