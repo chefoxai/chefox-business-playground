@@ -91,9 +91,7 @@ copy token values into logs, chat, tickets, or unencrypted backups.
 
 ## Current launch limitations
 
-- Signup does not yet verify email addresses.
-- Password reset email delivery is not implemented.
-- Signup email verification and password-reset email delivery are not implemented.
+- Signup email verification and password-reset email delivery are not implemented; configure a verified transactional email sender before enabling these account-security flows.
 - Per-customer n8n workflow provisioning is manual; the shared tenant workflow must be imported,
   configured with the private internal secret and Gemini credentials, tested, and activated.
 - Subscription requests record manual bKash/Nagad payments for administrator review; this is
