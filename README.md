@@ -19,7 +19,7 @@ Chefox AI is an ecommerce SaaS workspace for Facebook-first businesses. The curr
 - Customer-owned product catalog, selling price, unit cost and stock.
 - Customer-owned orders, stock reservation, cancellation and re-opening controls.
 - Sales analytics and gross profit from saved order-item cost snapshots.
-- Meta OAuth, encrypted Page-token storage, signed webhook verification, event deduplication/retry and Page disconnection.
+- Meta OAuth, encrypted Page-token storage, signed webhook verification, event deduplication/retry and Page disconnection. Use a separate Meta app for Chefox SaaS; preserve the existing GITOS automation app.
 - Shared n8n workflow template for tenant-aware Messenger product replies and multi-turn order collection, with message-ID idempotency to prevent duplicate orders.
 
 ## Development
