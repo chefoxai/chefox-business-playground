@@ -324,6 +324,22 @@ async function verifyCustomerWorkflows() {
     throw new Error('Subscription renewal did not expire the old package and activate the new billing period');
   }
 
+  const extraPage = await pool.query(
+    "INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,status,webhook_subscribed) VALUES($1,'987654321098765','Extra CI Page','connected',true) RETURNING id",
+    [signup.data.user.id],
+  );
+  const pendingDowngrade = await pool.query(
+    "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'pending_review') RETURNING id",
+    [signup.data.user.id,starterPlan.rows[0].id,'CI-DOWNGRADE-'+unique],
+  );
+  const blockedDowngrade = await apiRequest('/api/admin/subscriptions/' + pendingDowngrade.rows[0].id, {
+    method: 'PATCH',
+    cookie: adminCookie,
+    body: { status: 'active', adminNote: 'CI downgrade limit check' },
+  });
+  if (blockedDowngrade.response.status !== 409) throw new Error('Admin approved a package downgrade while connected Pages exceeded the new plan limit');
+  await pool.query("DELETE FROM chefox.facebook_pages WHERE id=$1", [extraPage.rows[0].id]);
+
   const savedContext = await apiRequest('/internal/tenant/conversation/save', {
     method: 'POST',
     internalKey,
