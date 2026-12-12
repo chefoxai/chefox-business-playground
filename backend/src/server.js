@@ -421,6 +421,7 @@ app.post("/api/auth/login",
     delete user.password_hash;
     delete user.email_verified_at;
     setSessionCookie(res, signToken(user));
+    delete user.session_version;
     res.json({ user });
   } catch (error) { console.error(error); fail(res, 500, "Could not log in"); }
 });
