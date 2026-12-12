@@ -525,6 +525,24 @@ async function verifyCustomerWorkflows() {
     deliveryFee: 99999,
     items: [{ productId: product.data.product.id, quantity: 1 }],
   };
+  const savedPendingOrder = await apiRequest('/internal/tenant/conversation/save', {
+    method: 'POST',
+    internalKey,
+    body: {
+      userId: signup.data.user.id,
+      pageRecordId,
+      senderId: messengerOrderPayload.senderId,
+      context: {
+        pendingOrder: {
+          customerName: messengerOrderPayload.customerName,
+          customerPhone: messengerOrderPayload.customerPhone,
+          deliveryAddress: messengerOrderPayload.deliveryAddress,
+          items: messengerOrderPayload.items,
+        },
+      },
+    },
+  });
+  if (savedPendingOrder.response.status !== 200) throw new Error('Pending Messenger order details could not be saved');
   const stockBeforeUnconfirmed = await pool.query("SELECT stock FROM chefox.products WHERE id=$1", [product.data.product.id]);
   const unconfirmedAttempt = await apiRequest('/internal/tenant/orders', {
     method: 'POST',
@@ -551,6 +569,14 @@ async function verifyCustomerWorkflows() {
   }
   if (!duplicateInternalOrder || duplicateInternalOrder.data.order.id !== internalOrder.data.order.id) {
     throw new Error('Concurrent duplicate Messenger delivery did not return the existing order: ' + JSON.stringify(concurrentAttempts.map((attempt) => ({ status: attempt.response.status, data: attempt.data }))));
+  }
+  const clearedPendingOrder = await apiRequest('/internal/tenant/conversation/get', {
+    method: 'POST',
+    internalKey,
+    body: { userId: signup.data.user.id, pageRecordId, senderId: messengerOrderPayload.senderId },
+  });
+  if (clearedPendingOrder.response.status !== 200 || clearedPendingOrder.data.context?.pendingOrder) {
+    throw new Error('Successful Messenger order did not clear the confirmed pending order context');
   }
   const stockAfterDuplicate = await pool.query("SELECT stock FROM chefox.products WHERE id=$1", [product.data.product.id]);
   if (stockAfterDuplicate.rows[0].stock !== 2) throw new Error('Duplicate Messenger delivery reserved inventory twice');
