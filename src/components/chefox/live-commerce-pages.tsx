@@ -1,0 +1,275 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Archive, PackagePlus, RefreshCw, Search, ShoppingCart } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { apiRequest } from "@/lib/chefox/api";
+
+type Product = {
+  id: string;
+  name: string;
+  sku: string | null;
+  category: string;
+  description: string | null;
+  price: number | string;
+  stock: number;
+};
+
+type OrderItem = {
+  id?: string;
+  productId?: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number | string;
+  lineTotal: number | string;
+};
+
+type Order = {
+  id: string;
+  order_number: string;
+  customer_name: string;
+  customer_phone: string;
+  delivery_address: string;
+  channel: "manual" | "messenger" | "website";
+  status: "Pending" | "Processing" | "Delivered" | "Cancelled" | "Returned";
+  subtotal: number | string;
+  delivery_fee: number | string;
+  total: number | string;
+  created_at: string;
+  items: OrderItem[];
+};
+
+const money = (value: number | string) =>
+  new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", maximumFractionDigits: 2 }).format(Number(value || 0));
+
+function PageTitle({ title, description }: { title: string; description: string }) {
+  return <div className="dashboard-title-row mb-6"><div><h1>{title}</h1><p>{description}</p></div></div>;
+}
+
+export function LiveProductsPage() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [form, setForm] = useState({ name: "", sku: "", category: "General", price: "", stock: "0" });
+
+  async function loadProducts() {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ products: Product[] }>("/api/products");
+      setProducts(result.products);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not load your products.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadProducts(); }, []);
+
+  async function addProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest("/api/products", {
+        method: "POST",
+        body: JSON.stringify({ ...form, price: Number(form.price), stock: Number(form.stock) }),
+      });
+      setForm({ name: "", sku: "", category: "General", price: "", stock: "0" });
+      setNotice("Product saved to your catalog.");
+      await loadProducts();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save the product.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function restock(product: Product) {
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest("/api/products/" + encodeURIComponent(product.id), {
+        method: "PATCH",
+        body: JSON.stringify({ stock: product.stock + 10 }),
+      });
+      setNotice(product.name + " restocked by 10 units.");
+      await loadProducts();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update stock.");
+    }
+  }
+
+  async function archive(product: Product) {
+    if (!window.confirm("Archive " + product.name + "? Existing order history will be kept.")) return;
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest("/api/products/" + encodeURIComponent(product.id), { method: "DELETE" });
+      setNotice("Product archived.");
+      await loadProducts();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not archive the product.");
+    }
+  }
+
+  const filtered = useMemo(() => products.filter((product) =>
+    [product.name, product.sku || "", product.category].join(" ").toLowerCase().includes(query.toLowerCase())
+  ), [products, query]);
+
+  return (
+    <>
+      <PageTitle title="Products & inventory" description="Manage your own catalog and live stock levels." />
+      <form onSubmit={addProduct} className="chart-panel mb-6">
+        <h2 className="font-semibold mb-4 flex items-center gap-2"><PackagePlus className="w-4 h-4 text-primary" /> Add a product</h2>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-3">
+          <label className="text-xs">Product name<Input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label className="text-xs">SKU (optional)<Input maxLength={80} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></label>
+          <label className="text-xs">Category<Input maxLength={80} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
+          <label className="text-xs">Price (BDT)<Input required type="number" min="0.01" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+          <label className="text-xs">Opening stock<Input required type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} /></label>
+        </div>
+        <Button type="submit" disabled={saving} className="mt-4">{saving ? "Saving…" : "Save product"}</Button>
+      </form>
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <div className="relative flex-1 min-w-48"><Search className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" /><Input aria-label="Search products" placeholder="Search your catalog…" className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+        <Button variant="outline" onClick={() => void loadProducts()} disabled={loading}><RefreshCw className="w-4 h-4" /> Refresh</Button>
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+      {notice && <p role="status" className="text-sm text-success mb-4">{notice}</p>}
+      {loading ? <p className="text-sm text-muted-foreground">Loading your catalog…</p> : filtered.length === 0 ? <div className="chart-panel text-center text-sm text-muted-foreground">{query ? "No matching products." : "Your catalog is empty. Add your first product above."}</div> : (
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filtered.map((product) => (
+            <article className="feature-card" key={product.id}>
+              <div className="flex items-start justify-between gap-3"><div><span className="text-xs text-muted-foreground">{product.category}</span><h3 className="mt-1">{product.name}</h3></div><span className={product.stock > 0 ? "status" : "status Cancelled"}>{product.stock} in stock</span></div>
+              {product.sku && <p className="text-xs text-muted-foreground mt-2">SKU: {product.sku}</p>}
+              <p className="text-lg font-bold mt-5">{money(product.price)}</p>
+              <div className="flex gap-2 mt-5"><Button variant="outline" className="flex-1" onClick={() => void restock(product)}>Restock +10</Button><Button variant="ghost" onClick={() => void archive(product)} aria-label={"Archive " + product.name}><Archive className="w-4 h-4" /></Button></div>
+            </article>
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground mt-5">Your catalog is private to your Chefox account. Orders reduce stock automatically.</p>
+    </>
+  );
+}
+
+export function LiveOrdersPage() {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [form, setForm] = useState({ customerName: "", customerPhone: "", deliveryAddress: "", productId: "", quantity: "1", deliveryFee: "0" });
+
+  async function loadData() {
+    setLoading(true);
+    setError("");
+    try {
+      const [orderResult, productResult] = await Promise.all([
+        apiRequest<{ orders: Order[] }>("/api/orders"),
+        apiRequest<{ products: Product[] }>("/api/products"),
+      ]);
+      setOrders(orderResult.orders);
+      setProducts(productResult.products);
+      setForm((current) => ({ ...current, productId: current.productId || productResult.products[0]?.id || "" }));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not load your orders.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadData(); }, []);
+
+  async function createOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await apiRequest<{ order: Order }>("/api/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          customerName: form.customerName,
+          customerPhone: form.customerPhone,
+          deliveryAddress: form.deliveryAddress,
+          deliveryFee: Number(form.deliveryFee),
+          channel: "manual",
+          items: [{ productId: form.productId, quantity: Number(form.quantity) }],
+        }),
+      });
+      setNotice("Order " + result.order.order_number + " created. Inventory has been updated.");
+      setForm({ customerName: "", customerPhone: "", deliveryAddress: "", productId: products[0]?.id || "", quantity: "1", deliveryFee: "0" });
+      await loadData();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not create the order.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changeStatus(order: Order, nextStatus: Order["status"]) {
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest("/api/orders/" + encodeURIComponent(order.id), {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setNotice("Order status updated.");
+      await loadData();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update order status.");
+    }
+  }
+
+  const filtered = useMemo(() => orders.filter((order) =>
+    (statusFilter === "All" || order.status === statusFilter) &&
+    [order.order_number, order.customer_name, order.customer_phone, ...order.items.map((item) => item.productName)].join(" ").toLowerCase().includes(query.toLowerCase())
+  ), [orders, query, statusFilter]);
+
+  return (
+    <>
+      <PageTitle title="Orders" description="Create and track real orders stored in your account." />
+      <form onSubmit={createOrder} className="chart-panel mb-6">
+        <h2 className="font-semibold mb-4 flex items-center gap-2"><ShoppingCart className="w-4 h-4 text-primary" /> Create an order</h2>
+        {products.length === 0 ? <p className="text-sm text-muted-foreground">Add a product in Products & inventory before creating an order.</p> : (
+          <>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <label className="text-xs">Customer name<Input required maxLength={120} value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></label>
+              <label className="text-xs">Customer mobile<Input required inputMode="numeric" pattern="01[3-9][0-9]{8}" placeholder="01XXXXXXXXX" value={form.customerPhone} onChange={(e) => setForm({ ...form, customerPhone: e.target.value })} /></label>
+              <label className="text-xs sm:col-span-2">Delivery address<Input required minLength={5} maxLength={500} value={form.deliveryAddress} onChange={(e) => setForm({ ...form, deliveryAddress: e.target.value })} /></label>
+              <label className="text-xs">Product<select className="field-select w-full mt-1" required value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}>{products.map((product) => <option key={product.id} value={product.id}>{product.name} · {money(product.price)} · stock {product.stock}</option>)}</select></label>
+              <label className="text-xs">Quantity<Input required type="number" min="1" step="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></label>
+              <label className="text-xs">Delivery fee (BDT)<Input type="number" min="0" step="0.01" value={form.deliveryFee} onChange={(e) => setForm({ ...form, deliveryFee: e.target.value })} /></label>
+            </div>
+            <Button type="submit" disabled={saving || !form.productId} className="mt-4">{saving ? "Creating…" : "Create order"}</Button>
+          </>
+        )}
+      </form>
+      <div className="flex flex-wrap gap-3 mb-5">
+        <div className="flex-1 min-w-48"><Input aria-label="Search orders" placeholder="Search order, customer or product…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+        <select aria-label="Filter order status" className="field-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>{["All","Pending","Processing","Delivered","Cancelled","Returned"].map((status) => <option key={status}>{status}</option>)}</select>
+        <Button variant="outline" onClick={() => void loadData()} disabled={loading}><RefreshCw className="w-4 h-4" /> Refresh</Button>
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+      {notice && <p role="status" className="text-sm text-success mb-4">{notice}</p>}
+      <div className="chart-panel !p-0">
+        {loading ? <p className="p-5 text-sm text-muted-foreground">Loading your orders…</p> : filtered.length === 0 ? <p className="p-5 text-sm text-muted-foreground">No orders found.</p> : (
+          <div className="table-scroll"><table className="data-table"><thead><tr><th>ORDER</th><th>CUSTOMER</th><th>ITEMS</th><th>TOTAL</th><th>STATUS</th><th>DATE</th></tr></thead><tbody>
+            {filtered.map((order) => <tr key={order.id}><td className="text-primary">#{order.order_number}</td><td><b>{order.customer_name}</b><div className="text-xs text-muted-foreground">{order.customer_phone}</div></td><td>{order.items.map((item) => item.productName + " × " + item.quantity).join(", ")}</td><td className="font-semibold">{money(order.total)}</td><td><select aria-label={"Status for " + order.order_number} className="field-select" value={order.status} onChange={(e) => void changeStatus(order, e.target.value as Order["status"])}>{["Pending","Processing","Delivered","Cancelled","Returned"].map((status) => <option key={status}>{status}</option>)}</select></td><td className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleDateString("en-BD")}</td></tr>)}
+          </tbody></table></div>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground mt-4">{filtered.length} orders shown · Records are private to your account.</p>
+    </>
+  );
+}
