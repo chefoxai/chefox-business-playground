@@ -58,4 +58,12 @@ if (cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stac
   exit 1
 fi
 
+# The production worktree can read the original private env file without copying secrets.
+cp "$TMP/project/.env" "$TMP/external.env"
+EXTERNAL_OUTPUT="$(cd "$TMP/project" && CHEFOX_ENV_FILE="$TMP/external.env" PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production)"
+if grep -q 'TEST_SECRET_' <<<"$EXTERNAL_OUTPUT"; then
+  echo "Preflight leaked a secret from the external environment file." >&2
+  exit 1
+fi
+
 echo "Local and production preflight checks passed without exposing secret values."
