@@ -24,3 +24,7 @@ export async function startFacebookConnection(): Promise<{ url: string }> {
 export async function disconnectFacebookPage(pageId: string) {
   return apiRequest<{ success: boolean }>("/api/facebook/pages/" + encodeURIComponent(pageId), { method: "DELETE" }, true);
 }
+
+export async function retryFacebookPageWebhook(pageId: string) {
+  return apiRequest<{ success: boolean }>("/api/facebook/pages/" + encodeURIComponent(pageId) + "/resubscribe", { method: "POST" }, true);
+}
