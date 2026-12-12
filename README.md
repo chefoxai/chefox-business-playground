@@ -62,5 +62,5 @@ Never run `docker compose down -v` or remove the `n8n_data` volume during SaaS d
 - The shared n8n workflow must be imported, configured and activated in the private n8n editor before AI replies and Messenger order collection run.
 - Messenger attachments, voice/image understanding, human handover, automated returns and courier booking are not implemented.
 - Gross profit excludes delivery charges, payment fees, advertising and other operating expenses.
-- Email verification, password-reset email delivery and self-service account deletion are not implemented.
+- Password recovery is available through Resend when a verified sender and private API key are configured; email verification and self-service account deletion are not implemented.
 - The local PC, Docker services and Cloudflare Tunnel must stay online for the public API and automations to work.
