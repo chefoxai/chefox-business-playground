@@ -100,7 +100,7 @@ between tenants. The OAuth callback skips Pages already owned by another Chefox 
 
 ## Databases created from an earlier draft schema
 
-An earlier draft of the schema included `chefox.facebook_page_secrets.access_token` as plaintext. Migration 013 deliberately fails closed if that legacy column exists; the API will not start against that schema and will not silently use or expose those tokens.
+An earlier draft of the schema included `chefox.facebook_page_secrets.access_token` as plaintext. Migration 014 deliberately fails closed if that legacy column exists; the API will not start against that schema and will not silently use or expose those tokens.
 
 Inspect only the table definition and row count. Never select, print, export or copy token values:
 
@@ -117,7 +117,7 @@ If the legacy table exists, take a protected database backup first. Revoke the a
 DROP TABLE chefox.facebook_page_secrets;
 ```
 
-Restart the API. Migration 013 will create the correct AES-256-GCM encrypted vault. Customers must reconnect their Pages to issue fresh Page tokens. Never copy old plaintext tokens into the new vault, logs, chat, tickets or unencrypted backups. If the table definition is not clearly the legacy version, stop and review the schema before taking action.
+Restart the API. Migration 014 will create the correct AES-256-GCM encrypted vault. Customers must reconnect their Pages to issue fresh Page tokens. Never copy old plaintext tokens into the new vault, logs, chat, tickets or unencrypted backups. If the table definition is not clearly the legacy version, stop and review the schema before taking action.
 
 ## Current launch limitations
 
