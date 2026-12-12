@@ -963,7 +963,8 @@ app.post("/internal/tenant/orders", async (req, res) => {
   const customerName = String(req.body?.customerName || "").trim();
   const customerPhone = String(req.body?.customerPhone || "").trim();
   const deliveryAddress = String(req.body?.deliveryAddress || "").trim();
-  const deliveryFee = Number(req.body?.deliveryFee ?? 0);
+  // Do not trust an AI-generated delivery charge until merchant delivery settings exist.
+  const deliveryFee = 0;
   const rawItems = req.body?.items;
   if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(pageRecordId) || !/^\d{5,30}$/.test(senderId) || !sourceMessageId || sourceMessageId.length > 200) return fail(res, 400, "Invalid customer, Page or message ID");
   if (!customerName || customerName.length > 120 || !/^01[3-9][0-9]{8}$/.test(customerPhone) || deliveryAddress.length < 5 || deliveryAddress.length > 500) return fail(res, 400, "Customer name, Bangladesh mobile and delivery address are required");
