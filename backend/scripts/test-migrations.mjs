@@ -79,7 +79,7 @@ async function verifyCustomerWorkflows() {
   const product = await apiRequest('/api/products', {
     method: 'POST',
     cookie,
-    body: { name: 'CI inventory item', sku: `CI-${unique}`, category: 'Testing', price: 100, stock: 5 },
+    body: { name: 'CI inventory item', sku: `CI-${unique}`, category: 'Testing', price: 100, costPrice: 60, stock: 5 },
   });
   if (product.response.status !== 201) throw new Error('Product creation API failed: ' + JSON.stringify(product.data));
 
@@ -264,6 +264,8 @@ async function verifyCustomerWorkflows() {
 
   const orders = await apiRequest('/api/orders', { cookie });
   if (orders.data.orders?.length !== 2) throw new Error('Customer order history was not persisted');
+  const savedOrder = orders.data.orders.find((item) => item.id === order.data.order.id);
+  if (Number(savedOrder?.items?.[0]?.unitCost) !== 60) throw new Error('Order did not preserve the product cost snapshot');
 }
 
 async function stopApi(child) {
