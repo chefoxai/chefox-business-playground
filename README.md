@@ -63,7 +63,7 @@ Never run `docker compose down -v` or remove the `n8n_data` volume during SaaS d
 - bKash/Nagad payments are manually reviewed; automatic recurring card billing is not implemented.
 - Meta App Review / Advanced Access and the local environment secrets must be configured before external customer Pages can connect.
 - The shared n8n workflow must be imported, configured and activated in the private n8n editor before AI replies and Messenger order collection run.
-- Messenger attachments, voice/image understanding, human handover, automated returns and courier booking are not implemented.
+- Facebook post publishing, courier booking/management, AI customer insights, Messenger attachments, voice/image understanding, human handover and automated returns are not implemented yet; upcoming features are labeled as coming soon.
 - Gross profit excludes delivery charges, payment fees, advertising and other operating expenses.
 - Email verification and password recovery require a verified Resend sender plus private `RESEND_API_KEY` and `EMAIL_FROM` settings; self-service account deletion is not implemented.
 - The local PC, Docker services and Cloudflare Tunnel must stay online for the public API and automations to work.
