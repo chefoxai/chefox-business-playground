@@ -809,8 +809,8 @@ app.post("/internal/tenant/send-message", async (req, res) => {
     const accessToken = decryptFacebookToken(rows[0]);
     const response = await fetch("https://graph.facebook.com/" + facebookGraphVersion + "/" + rows[0].page_id + "/messages", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recipient: { id: senderId }, messaging_type: "RESPONSE", message: { text: messageText }, access_token: accessToken }),
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+      body: JSON.stringify({ recipient: { id: senderId }, messaging_type: "RESPONSE", message: { text: messageText } }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.error) {
