@@ -645,7 +645,7 @@ app.post("/api/facebook/connect", auth, authRateLimit(() => "facebook-connect", 
     if (!rows[0]) return fail(res, 403, "Activate a package before connecting a Facebook Page");
     await pool.query("DELETE FROM chefox.facebook_oauth_states WHERE expires_at<=now()");
     const state = randomBytes(32).toString("hex");
-    await pool.query("INSERT INTO chefox.facebook_oauth_states(state,user_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')", [state,req.user.sub]);
+    await pool.query("INSERT INTO chefox.facebook_oauth_states(state,user_id,session_token_hash,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')", [state,req.user.sub,hashOpaqueToken(readCookie(req, sessionCookieName))]);
     const url = new URL("https://www.facebook.com/" + facebookGraphVersion + "/dialog/oauth");
     url.searchParams.set("client_id", facebookAppId);
     url.searchParams.set("redirect_uri", facebookRedirectUri);
@@ -666,7 +666,14 @@ app.get("/api/public/facebook/callback", async (req, res) => {
   const code = String(req.query.code || "");
   if (req.query.error || !state || !code || !facebookAppId || !facebookAppSecret || !facebookRedirectUri) return finish("connection_failed");
   try {
-    const { rows } = await pool.query("DELETE FROM chefox.facebook_oauth_states WHERE state=$1 AND expires_at>now() RETURNING user_id", [state]);
+    // Bind OAuth state to the authenticated browser session that initiated it.
+    const sessionToken = readCookie(req, sessionCookieName);
+    const session = verifyToken(sessionToken);
+    if (!session) return finish("invalid_state");
+    const { rows } = await pool.query(
+      "DELETE FROM chefox.facebook_oauth_states WHERE state=$1 AND user_id=$2 AND session_token_hash=$3 AND expires_at>now() AND EXISTS (SELECT 1 FROM chefox.users u WHERE u.id=$2 AND u.session_version=$4) RETURNING user_id",
+      [state,session.sub,hashOpaqueToken(sessionToken),Number(session.sv || 0)],
+    );
     if (!rows[0]) return finish("invalid_state");
     const userId = rows[0].user_id;
     const shortToken = await facebookGraphGet("oauth/access_token", { client_id: facebookAppId, client_secret: facebookAppSecret, redirect_uri: facebookRedirectUri, code });
