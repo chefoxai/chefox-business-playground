@@ -63,10 +63,10 @@ The GitHub Pages deployment defaults to `https://api.chefoxai.com` if the option
 
 ## Authentication and limitations
 
-Password recovery sends one-time links through Resend. Verify `chefoxai.com` (or the sender subdomain you choose) in Resend, then set `RESEND_API_KEY` and `EMAIL_FROM` in the private `.env`. The reset link expires after 30 minutes and resetting a password revokes all existing sessions. Keep the Resend key out of Git and browser code.
+New customer signup requires a single-use email verification link (24-hour expiry); password recovery uses a single-use reset link (30-minute expiry). Both are sent through Resend. Verify `chefoxai.com` (or your chosen sender subdomain) in Resend, then set `RESEND_API_KEY` and `EMAIL_FROM` in the private `.env`. Password reset and logout revoke existing sessions. Keep the Resend key out of Git and browser code.
 
 - Customer sessions use `HttpOnly; Secure; SameSite=Lax` cookies. Credentialed CORS is restricted to exact origins in `CORS_ORIGINS`; authenticated browser writes validate `Origin`.
 - bKash/Nagad payments are submitted for manual admin review. Automatic recurring card billing is not implemented.
-- Password recovery uses Resend with single-use 30-minute reset tokens; set `RESEND_API_KEY` and a verified `EMAIL_FROM` sender in `.env`. Email verification, courier booking and self-service account deletion are not implemented.
+- Email verification and password recovery use Resend with single-use, expiring tokens; configure `RESEND_API_KEY` and a verified `EMAIL_FROM` sender in `.env`. Courier booking and self-service account deletion are not implemented.
 - Merchants can configure a flat delivery fee and a free-delivery threshold; the API calculates charges server-side. Gross profit excludes delivery expenses, payment fees, advertising and other operating costs.
 - The PC, Docker services, network connection and named Cloudflare Tunnel must remain running for the public API, Meta callback and n8n automation to work.
