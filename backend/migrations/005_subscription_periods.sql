@@ -12,3 +12,9 @@ WHERE status='active' AND current_period_end IS NULL;
 CREATE INDEX IF NOT EXISTS chefox_subscriptions_active_period_idx
   ON chefox.subscriptions(user_id,current_period_end)
   WHERE status='active';
+
+ALTER TABLE chefox.subscriptions
+  DROP CONSTRAINT IF EXISTS subscriptions_status_check;
+ALTER TABLE chefox.subscriptions
+  ADD CONSTRAINT subscriptions_status_check
+  CHECK (status IN ('pending_review','active','rejected','expired'));
