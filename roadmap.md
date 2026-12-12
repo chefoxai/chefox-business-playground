@@ -18,7 +18,7 @@
 - [ ] Configure `api.chefoxai.com` on the existing Cloudflare Named Tunnel; preserve `hooks.chefoxai.com`
 - [ ] Add production Meta App ID/Secret, callback, verify token and AES-256-GCM encryption key to the private local `.env`
 - [ ] Complete Meta App Review / Advanced Access for the required Page permissions
-- [ ] Configure a verified transactional email sender; implement email verification and password reset delivery
+- [ ] Configure a verified Resend sender and test signup verification, resend, password reset and session revocation
 - [ ] Import the shared n8n workflow into the private local n8n editor, set the internal secret and Gemini credential/model, test with a test Page, then activate it
 - [ ] Apply the reviewed SaaS backend migrations to the local PostgreSQL database after a verified backup; preserve the existing n8n SQLite volume
 - [ ] Verify public API health, plans, browser signup/login cookies, Meta OAuth callback and signed webhook round-trip
