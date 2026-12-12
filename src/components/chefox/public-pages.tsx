@@ -211,7 +211,7 @@ export function ContactPage() {
             <Mail className="mx-auto text-primary w-9 h-9 mb-5" />
             <h2 className="text-xl font-bold">Your request has been saved</h2>
             <p className="text-muted-foreground text-sm mt-4">Chefox support can review it in the admin operations dashboard. Replies are not automatically emailed yet, so keep an eye on the email address you provided.</p>
-            <Button className="mt-6" variant="outline" onClick={() => { setSent(false); setForm({ name:"", email:"", category:"general", subject:"", message:"" }); }}>Send another request</Button>
+            <Button type="button" className="mt-6" variant="outline" onClick={() => { setSent(false); setForm({ name:"", email:"", category:"general", subject:"", message:"" }); }}>Send another request</Button>
           </div>
         ) : (
           <>
