@@ -379,8 +379,10 @@ app.post("/api/auth/forgot-password",
       }
       res.json({ success: true, message: "If an account exists for that email, a password reset link has been sent." });
     } catch (error) {
+      // Keep the same public response for known and unknown addresses even if
+      // the email provider is temporarily unavailable.
       console.error("Password reset email request failed:", error.message);
-      fail(res, 502, "Could not send the password recovery email");
+      res.json({ success: true, message: "If an account exists for that email, a password reset link has been sent." });
     }
   },
 );
