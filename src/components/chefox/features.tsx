@@ -28,9 +28,9 @@ export const features = [
   },
   {
     icon: Bot,
-    title: "24/7 AI customer support",
+    title: "AI Messenger product replies",
     description:
-      "Give every customer a helpful, personalized response. Your AI assistant never takes a day off.",
+      "Answer product questions automatically when your connected Page and Chefox workflow are online.",
   },
   {
     icon: Boxes,
@@ -43,6 +43,7 @@ export const features = [
     title: "Facebook post automation",
     description:
       "Plan and publish Page posts, and turn product comments into conversations that lead to orders.",
+    future: true,
   },
   {
     icon: ChartNoAxesCombined,
@@ -54,11 +55,13 @@ export const features = [
     icon: Truck,
     title: "Courier management",
     description: "Organize shipments, monitor delivery statuses, and keep return costs visible.",
+    future: true,
   },
   {
     icon: Sparkles,
     title: "AI customer insights",
     description: "Discover buying patterns and understand what your customers are looking for.",
+    future: true,
   },
   {
     icon: Instagram,
@@ -75,7 +78,7 @@ export const features = [
   {
     icon: Package,
     title: "Automatic order collection",
-    description: "Capture product, quantity, and delivery details from customer conversations.",
+    description: "Available on Business and Premium plans: capture product, quantity, and delivery details from customer conversations.",
   },
 ];
 export function FeatureGrid({ all = false }: { all?: boolean }) {

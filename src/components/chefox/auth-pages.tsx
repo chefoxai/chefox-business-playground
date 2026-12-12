@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowRight, CheckCircle2, KeyRound, Sparkles } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { signInWithIdentifier } from "@/lib/chefox/account.functions";
+import { requestPasswordReset, resendVerification, resetPassword, signInWithIdentifier, signUpAccount, verifyEmail } from "@/lib/chefox/account.functions";
+import { setAccessToken } from "@/lib/chefox/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SiteShell, PageTitle } from "./site-shell";
@@ -14,163 +14,193 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
   const search = useSearch({ strict: false }) as { redirect?: string };
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [confirmedEmail, setConfirmedEmail] = useState("");
-
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [signupEmail, setSignupEmail] = useState("");
+  const [signupMessage, setSignupMessage] = useState("");
   if (!loading && session) return <Navigate to="/account" replace />;
-
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPending(true);
-    setError("");
+    event.preventDefault(); setPending(true); setError("");
     const form = new FormData(event.currentTarget);
     const password = String(form.get("password") ?? "");
     try {
       if (signup) {
         const email = String(form.get("email") ?? "").trim().toLowerCase();
-        const username = String(form.get("username") ?? "").trim().toLowerCase();
-        const fullName = String(form.get("fullName") ?? "").trim();
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { username, full_name: fullName },
-            emailRedirectTo: `${window.location.origin}/login`,
-          },
-        });
-        if (signUpError) throw signUpError;
-        if (!data.session) {
-          setConfirmedEmail(email);
-          return;
-        }
-      } else {
-        const tokens = await signInWithIdentifier({
-          data: {
-            identifier: String(form.get("identifier") ?? ""),
-            password,
-          },
-        });
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: tokens.accessToken,
-          refresh_token: tokens.refreshToken,
-        });
-        if (sessionError) throw sessionError;
+        const result = await signUpAccount({ fullName: String(form.get("fullName") ?? "").trim(), username: String(form.get("username") ?? "").trim().toLowerCase(), email, password, termsAccepted: form.get("termsAccepted") === "on" });
+        setSignupEmail(result.email || email);
+        setSignupMessage(result.message);
+        setVerificationSent(true);
+        return;
       }
-      const destination = search.redirect?.startsWith("/") && !search.redirect.startsWith("//")
-        ? search.redirect
-        : "/account";
+      await signInWithIdentifier({ data: { identifier: String(form.get("identifier") ?? ""), password } });
+      setAccessToken(null);
+      const destination = search.redirect?.startsWith("/") && !search.redirect.startsWith("//") ? search.redirect : "/account";
       await navigate({ href: destination });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to continue. Please try again.");
-    } finally {
-      setPending(false);
-    }
+    } finally { setPending(false); }
   }
-
-  return (
-    <SiteShell>
-      <PageTitle
-        kicker="Your business. At a glance."
-        title={signup ? "Your smarter business starts here." : "Welcome back."}
-        description={signup ? "Create your secure Chefox AI customer account." : "Log in with your username or email and password."}
-      />
-      <div className="form-panel">
-        <div className="flex justify-center mb-5"><Sparkles className="text-primary w-8 h-8" /></div>
-        {confirmedEmail ? (
-          <div role="status" className="text-center py-5">
-            <CheckCircle2 className="w-10 h-10 text-success mx-auto mb-4" />
-            <h2 className="text-xl font-bold">Confirm your email</h2>
-            <p className="text-sm text-muted-foreground mt-3 leading-6">
-              We sent a confirmation link to <b>{confirmedEmail}</b>. Confirm it, then log in with your username or email.
-            </p>
-            <Button asChild className="mt-6"><Link to="/login">Go to log in</Link></Button>
-          </div>
-        ) : (
-          <form onSubmit={submit}>
-            <h2 className="font-bold text-xl text-center mb-6">{signup ? "Create your account" : "Open your account"}</h2>
-            {signup && (
-              <>
-                <label className="form-label" htmlFor="fullName">Full name</label>
-                <Input id="fullName" name="fullName" autoComplete="name" required minLength={2} maxLength={80} className="mb-4" />
-                <label className="form-label" htmlFor="username">Username</label>
-                <Input id="username" name="username" autoComplete="username" required pattern="[a-z0-9_]{3,24}" title="3–24 lowercase letters, numbers or underscores" className="mb-4" />
-                <label className="form-label" htmlFor="email">Email</label>
-                <Input id="email" name="email" type="email" autoComplete="email" required className="mb-4" />
-              </>
-            )}
-            {!signup && (
-              <>
-                <label className="form-label" htmlFor="identifier">Username or email</label>
-                <Input id="identifier" name="identifier" autoComplete="username" required className="mb-4" />
-              </>
-            )}
-            <label className="form-label" htmlFor="password">Password</label>
-            <Input id="password" name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={8} className="mb-4" />
-            {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
-            <Button type="submit" className="w-full h-11" disabled={pending || loading}>
-              {pending ? "Please wait…" : signup ? "Create account" : "Log in"}<ArrowRight />
-            </Button>
-            {!signup && <Link to="/forgot-password" className="block text-center text-xs text-primary mt-4">Forgot password?</Link>}
-          </form>
-        )}
-        <p className="text-center text-xs text-muted-foreground mt-6">
-          {signup ? "Already have an account?" : "New to Chefox AI?"}{" "}
-          <Link to={signup ? "/login" : "/signup"} className="text-primary">{signup ? "Log in" : "Get started"}</Link>
-        </p>
-      </div>
-    </SiteShell>
-  );
+  return <SiteShell>
+    <PageTitle kicker="Your business. At a glance." title={signup ? "Your smarter business starts here." : "Welcome back."} description={signup ? "Create your secure Chefox AI customer account." : "Log in with your username or email and password."} />
+    <div className="form-panel">
+      <div className="flex justify-center mb-5"><Sparkles className="text-primary w-8 h-8" /></div>
+      {verificationSent ? <div className="text-center">
+        <CheckCircle2 className="mx-auto mb-4 text-primary w-9 h-9" />
+        <h2 className="font-bold text-xl mb-3">Check your email</h2>
+        <p className="text-sm text-muted-foreground">{signupMessage} <b>{signupEmail}</b></p>
+        <Button asChild className="w-full mt-5"><Link to="/verify-email">Resend verification email</Link></Button>
+        <Button asChild variant="outline" className="w-full mt-3"><Link to="/login">Back to log in</Link></Button>
+      </div> : <form onSubmit={submit}>
+        <h2 className="font-bold text-xl text-center mb-6">{signup ? "Create your account" : "Open your account"}</h2>
+        {signup && <>
+          <label className="form-label" htmlFor="fullName">Full name</label><Input id="fullName" name="fullName" autoComplete="name" required minLength={2} maxLength={80} className="mb-4" />
+          <label className="form-label" htmlFor="username">Username</label><Input id="username" name="username" autoComplete="username" required pattern="[a-z0-9_]{3,24}" title="3–24 lowercase letters, numbers or underscores" className="mb-4" />
+          <label className="form-label" htmlFor="email">Email</label><Input id="email" name="email" type="email" autoComplete="email" required className="mb-4" />
+          <label className="flex items-start gap-2 text-xs text-muted-foreground mb-5">
+            <input type="checkbox" name="termsAccepted" required className="mt-0.5 accent-primary" />
+            <span>I agree to the <Link to="/terms" className="text-primary underline">Terms of Service</Link> and <Link to="/privacy" className="text-primary underline">Privacy Policy</Link>.</span>
+          </label>
+        </>}
+        {!signup && <><label className="form-label" htmlFor="identifier">Username or email</label><Input id="identifier" name="identifier" autoComplete="username" required className="mb-4" /></>}
+        <label className="form-label" htmlFor="password">Password</label><Input id="password" name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={8} className="mb-4" />
+        {error && <p role="alert" className="text-destructive text-xs mb-4">{error}{!signup && error.toLowerCase().includes("verify your email") && <> <Link to="/verify-email" className="underline">Resend verification email</Link></>}</p>}
+        <Button type="submit" className="w-full h-11" disabled={pending || loading}>{pending ? "Please wait…" : signup ? "Create account" : "Log in"}<ArrowRight /></Button>
+        {!signup && <Link to="/forgot-password" className="block text-center text-xs text-primary mt-4">Forgot password?</Link>}
+      </form>}
+      {!verificationSent && <p className="text-center text-xs text-muted-foreground mt-6">{signup ? "Already have an account?" : "New to Chefox AI?"}{" "}<Link to={signup ? "/login" : "/signup"} className="text-primary">{signup ? "Log in" : "Get started"}</Link></p>}
+    </div>
+  </SiteShell>;
 }
-
 export function ForgotPasswordPage() {
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const email = String(new FormData(event.currentTarget).get("email") ?? "");
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    if (resetError) setError(resetError.message);
-    else setSent(true);
+    setPending(true);
+    setError("");
+    try {
+      await requestPasswordReset(email.trim().toLowerCase());
+      setSent(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not request a password reset.");
+    } finally {
+      setPending(false);
+    }
   }
-  return (
-    <SiteShell>
-      <PageTitle kicker="Account recovery" title="Reset your password." description="We’ll email you a secure password reset link." />
-      <form className="form-panel" onSubmit={submit}>
-        {sent ? <p role="status" className="text-sm leading-7 text-center">Check your email for the reset link, then choose a new password.</p> : <>
-          <label className="form-label" htmlFor="reset-email">Account email</label>
-          <Input id="reset-email" name="email" type="email" required className="mb-5" />
-          {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
-          <Button className="w-full" type="submit">Send reset link <ArrowRight /></Button>
-        </>}
-      </form>
-    </SiteShell>
-  );
+  return <SiteShell>
+    <PageTitle kicker="Account recovery" title="Reset your password." description="Enter your account email. If it matches a Chefox AI account, we will send a one-time reset link." />
+    <div className="form-panel">
+      <KeyRound className="mx-auto mb-5 text-primary w-8 h-8" />
+      {sent ? <div className="text-center"><CheckCircle2 className="mx-auto mb-3 text-primary" /><p className="text-sm text-muted-foreground">If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.</p></div> : <form onSubmit={(event) => void submit(event)}>
+        <label className="form-label" htmlFor="reset-email">Email</label>
+        <Input id="reset-email" name="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="mb-4" />
+        {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
+        <Button type="submit" className="w-full h-11" disabled={pending}>{pending ? "Sending…" : "Send reset link"}<ArrowRight /></Button>
+      </form>}
+      <Button asChild variant="outline" className="w-full mt-5"><Link to="/login">Back to log in</Link></Button>
+    </div>
+  </SiteShell>;
 }
-
 export function ResetPasswordPage() {
-  const [valid, setValid] = useState(false);
+  const search = useSearch({ strict: false }) as { token?: string };
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => setValid(window.location.hash.includes("type=recovery")), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const password = String(new FormData(event.currentTarget).get("password") ?? "");
-    const { error: updateError } = await supabase.auth.updateUser({ password });
-    if (updateError) setError(updateError.message);
-    else setDone(true);
+    setError("");
+    if (!search.token) { setError("This password reset link is missing or invalid."); return; }
+    if (password !== confirmPassword) { setError("The passwords do not match."); return; }
+    setPending(true);
+    try {
+      await resetPassword(search.token, password);
+      setDone(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "This reset link may have expired. Request a new one.");
+    } finally {
+      setPending(false);
+    }
   }
-  return (
-    <SiteShell>
-      <PageTitle kicker="Account recovery" title="Choose a new password." description="Use at least eight characters for your new password." />
-      <form className="form-panel" onSubmit={submit}>
-        {done ? <div role="status" className="text-center"><CheckCircle2 className="text-success mx-auto mb-4" /><p>Your password is updated.</p><Button asChild className="mt-5"><Link to="/account">Open my account</Link></Button></div> : valid ? <>
-          <label className="form-label" htmlFor="new-password">New password</label>
-          <Input id="new-password" name="password" type="password" autoComplete="new-password" minLength={8} required className="mb-5" />
+  return <SiteShell>
+    <PageTitle kicker="Account recovery" title="Choose a new password." description="Use at least 8 characters. This one-time link expires after 30 minutes." />
+    <div className="form-panel">
+      <KeyRound className="mx-auto mb-5 text-primary w-8 h-8" />
+      {done ? <div className="text-center"><CheckCircle2 className="mx-auto mb-3 text-primary" /><p className="text-sm text-muted-foreground">Your password has been reset. All previous sessions have been signed out.</p><Button asChild className="w-full mt-5"><Link to="/login">Log in with new password</Link></Button></div> : <form onSubmit={(event) => void submit(event)}>
+        <label className="form-label" htmlFor="new-password">New password</label>
+        <Input id="new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} className="mb-4" />
+        <label className="form-label" htmlFor="confirm-password">Confirm new password</label>
+        <Input id="confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mb-4" />
+        {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
+        <Button type="submit" className="w-full h-11" disabled={pending || !search.token}>{pending ? "Updating…" : "Reset password"}<ArrowRight /></Button>
+      </form>}
+      {!done && <Button asChild variant="outline" className="w-full mt-4"><Link to="/forgot-password">Request a new reset link</Link></Button>}
+      <Button asChild variant="ghost" className="w-full mt-2"><Link to="/login">Back to log in</Link></Button>
+    </div>
+  </SiteShell>;
+}
+
+export function VerifyEmailPage() {
+  const search = useSearch({ strict: false }) as { token?: string };
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  async function verify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!search.token) return;
+    setPending(true);
+    setError("");
+    try {
+      await verifyEmail(search.token);
+      setVerified(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "This verification link may have expired.");
+    } finally {
+      setPending(false);
+    }
+  }
+  async function resend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      await resendVerification(email.trim().toLowerCase());
+      setSent(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not resend the verification email.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return <SiteShell>
+    <PageTitle kicker="Email verification" title="Verify your email address." description="Verified email keeps account recovery and important account notices secure." />
+    <div className="form-panel">
+      {verified ? <div className="text-center">
+        <CheckCircle2 className="mx-auto mb-4 text-primary w-9 h-9" />
+        <h2 className="font-bold text-xl mb-3">Email verified</h2>
+        <p className="text-sm text-muted-foreground">Your Chefox AI account is ready. You can now log in.</p>
+        <Button asChild className="w-full mt-5"><Link to="/login">Go to login</Link></Button>
+      </div> : <>
+        {search.token ? <form onSubmit={(event) => void verify(event)}>
+          <p className="text-sm text-muted-foreground mb-5">Use the one-time link to verify your email. It expires after 24 hours.</p>
           {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
-          <Button className="w-full" type="submit"><KeyRound /> Update password</Button>
-        </> : <p className="text-sm text-muted-foreground text-center">Open this page from the secure link in your reset email.</p>}
-      </form>
-    </SiteShell>
-  );
+          <Button type="submit" className="w-full" disabled={pending}>{pending ? "Verifying…" : "Verify email address"}</Button>
+        </form> : <div className="text-center mb-5">
+          <KeyRound className="mx-auto mb-3 text-primary w-8 h-8" />
+          <p className="text-sm text-muted-foreground">{sent ? "If your account needs verification, a new link has been sent. Check your inbox and spam folder." : "If you have not received your verification email, request a new link below."}</p>
+        </div>}
+        {(!search.token || error) && !sent && <form onSubmit={(event) => void resend(event)}>
+          <label className="form-label" htmlFor="verification-email">Account email</label>
+          <Input id="verification-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="mb-4" />
+          {error && !search.token && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
+          <Button type="submit" variant="outline" className="w-full" disabled={pending}>{pending ? "Sending…" : "Resend verification email"}</Button>
+        </form>}
+        <Button asChild variant="ghost" className="w-full mt-4"><Link to="/login">Back to log in</Link></Button>
+      </>}
+    </div>
+  </SiteShell>;
 }

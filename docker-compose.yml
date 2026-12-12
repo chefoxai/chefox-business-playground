@@ -27,11 +27,32 @@ services:
       NODE_ENV: production
       PORT: 3001
       DATABASE_URL: postgres://${POSTGRES_USER:-chefox}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chefox_ai}
-    depends_on:
-      postgres:
-        condition: service_healthy
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      FACEBOOK_GRAPH_VERSION: ${FACEBOOK_GRAPH_VERSION:-v27.0}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      FACEBOOK_REDIRECT_URI: ${FACEBOOK_REDIRECT_URI:-}
+      FACEBOOK_VERIFY_TOKEN: ${FACEBOOK_VERIFY_TOKEN:-}
+      FACEBOOK_TOKEN_ENCRYPTION_KEY: ${FACEBOOK_TOKEN_ENCRYPTION_KEY:-}
+      FRONTEND_URL: ${FRONTEND_URL:-https://chefoxai.com}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      RESEND_API_BASE_URL: ${RESEND_API_BASE_URL:-https://api.resend.com}
+      PAYMENT_BKASH_NUMBER: ${PAYMENT_BKASH_NUMBER:-}
+      PAYMENT_NAGAD_NUMBER: ${PAYMENT_NAGAD_NUMBER:-}
+      TERMS_VERSION: ${TERMS_VERSION:-2026-12-12}
+      N8N_TENANT_WEBHOOK_URL: ${N8N_TENANT_WEBHOOK_URL:-http://n8n:5678/webhook/chefox-tenant-messenger}
+      N8N_TENANT_WEBHOOK_SECRET: ${N8N_TENANT_WEBHOOK_SECRET:-}
     ports:
       - "127.0.0.1:3001:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   n8n:
     image: n8nio/n8n:latest
@@ -44,23 +65,15 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
       N8N_SECURE_COOKIE: "false"
       N8N_RUNNERS_ENABLED: "true"
-      DB_TYPE: postgresdb
-      DB_POSTGRESDB_HOST: postgres
-      DB_POSTGRESDB_PORT: 5432
-      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-chefox_ai}
-      DB_POSTGRESDB_USER: ${POSTGRES_USER:-chefox}
-      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_POSTGRESDB_SCHEMA: n8n
       GENERIC_TIMEZONE: Asia/Dhaka
       TZ: Asia/Dhaka
-    depends_on:
-      postgres:
-        condition: service_healthy
     volumes:
-      - chefox_n8n_data:/home/node/.n8n
+      - n8n_data:/home/node/.n8n
     ports:
       - "127.0.0.1:5678:5678"
 
 volumes:
   chefox_postgres_data:
-  chefox_n8n_data:
+  n8n_data:
+    external: true
+    name: n8n_data

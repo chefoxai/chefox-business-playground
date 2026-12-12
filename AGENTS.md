@@ -30,9 +30,11 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
-- Keep the main app on TanStack Start with file-based routes; this preserves Lovable preview and deployment compatibility.
-- Keep demo records and calculations in browser-safe pure modules; no demo interaction should require a server or persist customer information.
-- Public pages share the site shell; dashboard children share an Outlet-based dashboard layout so navigation stays consistent.
-- Customer accounts use Lovable Cloud auth and RLS; package review and Facebook Page automation use authenticated TanStack server functions, while provider tokens remain server-only.
-- GitHub Pages uses a separate client-only Vite entry and base-aware router for the public marketing/demo site; customer accounts and payment/Facebook workflows require Lovable hosting.
-- Keep the GitHub Pages 404 fallback and generated asset download in the export workflow; repository subpaths and image serving must work independently of Lovable hosting.
+- Keep the public marketing site and customer workspace on the existing React, TypeScript, TanStack Router and Vite frontend. GitHub Pages serves the static frontend; the live SaaS API is the separate Node/Express service at `https://api.chefoxai.com`.
+- Customer identity, subscriptions, products, orders, Messenger usage and integration records belong to the Chefox PostgreSQL database. Do not use Supabase or Lovable Cloud as the SaaS runtime database/auth provider.
+- Customer browser sessions use API-issued HttpOnly, Secure, SameSite cookies. Keep API credentials out of localStorage and browser-readable JavaScript.
+- n8n remains a private local automation service on its original SQLite database and external Docker volume `n8n_data`. Do not migrate or replace that volume as part of SaaS work.
+- The API, PostgreSQL and n8n run in the user's local Docker/WSL environment; public API and webhook traffic reaches them only through the restricted Cloudflare Tunnel and Nginx proxy. Never expose the n8n editor, PostgreSQL or Docker socket.
+- GitHub Pages uses the separate client-only Vite export, base-aware router and 404 fallback. Keep the custom-domain apex origin and `api.chefoxai.com` CORS/cookie relationship intact.
+- Preserve legacy Supabase/Drizzle files and local artifacts unless a specific reviewed migration requires a change; do not silently delete or reinitialize them.
+- Never commit `.env`, SMTP credentials, Meta secrets, Gemini keys, Cloudflare tunnel tokens, JWT secrets or the Facebook token-encryption key.

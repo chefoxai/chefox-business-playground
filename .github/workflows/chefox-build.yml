@@ -1,0 +1,96 @@
+name: Chefox frontend build check
+on:
+  push:
+    branches:
+      - feat/chefox-saas-consolidated
+      - feat/local-postgres-saas-backend
+      - feat/chefox-api-cloudflare-ingress
+      - fix/saas-backend-migrations-admin-bootstrap
+  pull_request:
+    branches:
+      - main
+      - setup/local-docker-backend
+      - feat/local-postgres-saas-backend
+      - feat/chefox-api-cloudflare-ingress
+      - feat/chefox-saas-consolidated
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: chefox
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: chefox_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chefox -d chefox_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://chefox:ci-only-password@localhost:5432/chefox_test
+      JWT_SECRET: ci-only-jwt-secret-at-least-32-characters-long
+      PORT: 3001
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:8080
+      N8N_TENANT_WEBHOOK_SECRET: ci-only-n8n-internal-secret-at-least-32-chars
+      N8N_TENANT_WEBHOOK_URL: http://127.0.0.1:9999/webhook/tenant-test
+      FACEBOOK_APP_ID: '123456789'
+      FACEBOOK_REDIRECT_URI: https://api.example.test/api/public/facebook/callback
+      FACEBOOK_APP_SECRET: ci-test-meta-app-secret
+      FACEBOOK_VERIFY_TOKEN: ci-test-verify-token
+      RESEND_API_KEY: ci-only-resend-key
+      EMAIL_FROM: "Chefox CI <no-reply@example.test>"
+      RESEND_API_BASE_URL: http://127.0.0.1:9998
+      PAYMENT_BKASH_NUMBER: "01700000000"
+      PAYMENT_NAGAD_NUMBER: "01800000000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Run frontend tests
+        run: bun run test
+      - name: Check API JavaScript syntax
+        run: node --check backend/src/server.js
+      - name: Test Messenger phone normalization
+        run: node backend/scripts/test-phone-normalization.mjs
+      - name: Validate shared n8n workflow structure
+        run: node backend/scripts/validate-n8n-workflow.mjs
+      - name: Test PostgreSQL migrations across API restarts
+        run: |
+          npm install --prefix backend --omit=dev
+          node backend/scripts/test-migrations.mjs
+      - name: Validate Docker Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci-only-postgres-password
+          JWT_SECRET: ci-only-jwt-secret-at-least-32-characters-long
+          N8N_ENCRYPTION_KEY: ci-only-n8n-encryption-key-at-least-32
+          CLOUDFLARE_TUNNEL_TOKEN: ci-only-cloudflare-tunnel-token
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
+      - name: Validate local maintenance scripts
+        run: |
+          bash -n scripts/backup-local-stack.sh
+          bash -n scripts/preflight-local-stack.sh
+          bash -n scripts/test-preflight-local-stack.sh
+          bash -n scripts/test-restored-backup.sh
+          bash scripts/test-preflight-local-stack.sh
+      - name: Validate Nginx proxy configuration
+        run: docker run --rm --add-host n8n:127.0.0.1 --add-host api:127.0.0.1 -v "$PWD/infra/webhook-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine nginx -t
+      - name: Build local API container
+        run: docker build -t chefox-api-check ./backend
+      - name: Build GitHub Pages frontend
+        run: bun run build:pages --base "/chefox-business-playground/"
+        env:
+          VITE_CHEFOX_API_URL: https://api.example.invalid
+      - name: Prepare GitHub Pages deployment artifact
+        run: node scripts/prepare-pages.mjs
+      - name: Verify custom domain in the Pages artifact
+        run: test "$(cat dist-pages/CNAME)" = "chefoxai.com"

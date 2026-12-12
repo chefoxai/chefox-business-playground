@@ -20,8 +20,13 @@ jobs:
       - run: bun install --frozen-lockfile
       - uses: actions/configure-pages@v5
         id: pages
-      - run: bun run build:pages --base "${{ steps.pages.outputs.base_path }}/"
+      - name: Build static frontend for the Chefox custom domain
+        run: bun run build:pages --base "/"
+        env:
+          VITE_CHEFOX_API_URL: ${{ vars.CHEFOX_API_URL || 'https://api.chefoxai.com' }}
       - run: node scripts/prepare-pages.mjs
+      - name: Verify custom domain is included in the Pages artifact
+        run: test "$(cat dist-pages/CNAME)" = "chefoxai.com"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-pages
