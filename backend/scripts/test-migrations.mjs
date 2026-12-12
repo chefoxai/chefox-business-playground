@@ -406,6 +406,20 @@ async function verifyCustomerWorkflows() {
   if (adminSignup.response.status !== 201) throw new Error('CI admin signup failed');
   await pool.query("UPDATE chefox.users SET role='admin' WHERE id=$1", [adminSignup.data.user.id]);
   const adminCookie = adminSignup.response.headers.get('set-cookie')?.split(';', 1)[0];
+  const supportRequest = await apiRequest('/api/support', {
+    method: 'POST',
+    body: { name: 'CI Customer', email: 'support-ci@example.test', category: 'account_deletion', subject: 'Please delete my test account', message: 'This is a CI test account deletion request.' },
+  });
+  if (supportRequest.response.status !== 201) throw new Error('Public support request could not be saved');
+  const supportList = await apiRequest('/api/admin/support', { cookie: adminCookie });
+  if (supportList.response.status !== 200 || !supportList.data.requests.some((item) => item.id === supportRequest.data.request.id)) throw new Error('Admin could not view the support request');
+  const supportResolved = await apiRequest('/api/admin/support/' + encodeURIComponent(supportRequest.data.request.id), {
+    method: 'PATCH',
+    cookie: adminCookie,
+    body: { status: 'resolved' },
+  });
+  if (supportResolved.response.status !== 200 || supportResolved.data.request.status !== 'resolved') throw new Error('Admin could not resolve the support request');
+
   const growthPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='growth' LIMIT 1");
   const pendingRenewal = await pool.query(
     "INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status) VALUES($1,$2,'yearly',9590,'bkash','01712345678',$3,'pending_review') RETURNING id",
