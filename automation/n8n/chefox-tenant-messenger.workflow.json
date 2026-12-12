@@ -183,7 +183,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { userId: $node['Parse AI Result'].json.userId, pageRecordId: $node['Parse AI Result'].json.pageRecordId, senderId: $node['Parse AI Result'].json.senderId, customerName: $node['Parse AI Result'].json.order.customerName, customerPhone: $node['Parse AI Result'].json.order.customerPhone, deliveryAddress: $node['Parse AI Result'].json.order.deliveryAddress, deliveryFee: $node['Parse AI Result'].json.order.deliveryFee || 0, items: $node['Parse AI Result'].json.order.items } }}",
+        "jsonBody": "={{ { userId: $node['Parse AI Result'].json.userId, pageRecordId: $node['Parse AI Result'].json.pageRecordId, senderId: $node['Parse AI Result'].json.senderId, sourceMessageId: $node['Parse AI Result'].json.messageId, customerName: $node['Parse AI Result'].json.order.customerName, customerPhone: $node['Parse AI Result'].json.order.customerPhone, deliveryAddress: $node['Parse AI Result'].json.order.deliveryAddress, deliveryFee: $node['Parse AI Result'].json.order.deliveryFee || 0, items: $node['Parse AI Result'].json.order.items } }}",
         "options": {
           "timeout": 15000
         }
