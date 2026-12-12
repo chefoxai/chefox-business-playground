@@ -132,6 +132,8 @@ export function ResetPasswordPage() {
         {error && <p role="alert" className="text-destructive text-xs mb-4">{error}</p>}
         <Button type="submit" className="w-full h-11" disabled={pending || !search.token}>{pending ? "Updating…" : "Reset password"}<ArrowRight /></Button>
       </form>}
+      {!done && <Button asChild variant="outline" className="w-full mt-4"><Link to="/forgot-password">Request a new reset link</Link></Button>}
+      <Button asChild variant="ghost" className="w-full mt-2"><Link to="/login">Back to log in</Link></Button>
     </div>
   </SiteShell>;
 }
