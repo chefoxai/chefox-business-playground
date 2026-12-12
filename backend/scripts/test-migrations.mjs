@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { randomUUID, createHmac } from 'node:crypto';
+import { randomUUID, createHmac, createHash } from 'node:crypto';
 import pg from 'pg';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -121,6 +121,8 @@ async function verifySchema(label) {
   const termsColumn = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='chefox' AND table_name='users' AND column_name='terms_accepted_at'");
   const termsVersionColumn = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='chefox' AND table_name='users' AND column_name='terms_version'");
   if (termsColumn.rows.length !== 1 || termsVersionColumn.rows.length !== 1) throw new Error(`${label}: terms acceptance metadata is missing`);
+  const oauthSessionColumn = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='chefox' AND table_name='facebook_oauth_states' AND column_name='session_token_hash'");
+  if (oauthSessionColumn.rows.length !== 1) throw new Error(`${label}: Facebook OAuth session binding is missing`);
   const limits = await pool.query("SELECT slug,max_pages,max_products,monthly_ai_messages FROM chefox.plans ORDER BY slug");
   if (limits.rows.find((row) => row.slug === 'starter')?.max_pages !== 1 || limits.rows.find((row) => row.slug === 'growth')?.max_pages !== 3 || limits.rows.find((row) => row.slug === 'scale')?.max_pages !== 10) throw new Error(`${label}: plan limits are incorrect`);
   const tables = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox'");
@@ -204,6 +206,16 @@ async function verifyCustomerWorkflows() {
   if (signup.response.status !== 201) throw new Error('Customer signup API failed: ' + JSON.stringify(signup.data));
   const cookie = signup.response.headers.get('set-cookie')?.split(';', 1)[0];
   if (!cookie) throw new Error('Signup did not issue an HttpOnly session cookie');
+  const oauthState = randomUUID();
+  const rawSessionToken = cookie.slice(cookie.indexOf('=') + 1);
+  const sessionHash = createHash('sha256').update(rawSessionToken).digest('hex');
+  await pool.query("INSERT INTO chefox.facebook_oauth_states(state,user_id,session_token_hash,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')", [oauthState,signup.data.user.id,sessionHash]);
+  const callbackUrl = 'http://127.0.0.1:' + apiBasePort + '/api/public/facebook/callback?state=' + encodeURIComponent(oauthState) + '&code=ci-unused-code';
+  const crossBrowserCallback = await fetch(callbackUrl, { redirect: 'manual' });
+  if (crossBrowserCallback.status !== 302 || !String(crossBrowserCallback.headers.get('location') || '').includes('facebook=invalid_state')) throw new Error('Facebook OAuth callback accepted state without its initiating browser session');
+  const preservedOAuthState = await pool.query("SELECT state FROM chefox.facebook_oauth_states WHERE state=$1", [oauthState]);
+  if (preservedOAuthState.rows.length !== 1) throw new Error('Rejected cross-browser OAuth callback consumed the legitimate session state');
+  await pool.query("DELETE FROM chefox.facebook_oauth_states WHERE state=$1", [oauthState]);
   const accountOverview = await apiRequest('/api/account/overview', { cookie });
   if (accountOverview.response.status !== 200 || accountOverview.data.paymentNumbers?.bkash !== '01700000000' || accountOverview.data.paymentNumbers?.nagad !== '01800000000') {
     throw new Error('Customer checkout did not receive the configured merchant payment destinations');
