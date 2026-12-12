@@ -577,6 +577,8 @@ app.post("/api/orders", auth, async (req, res) => {
     }
     quantities.set(productId,(quantities.get(productId)||0)+quantity);
   }
+  const { rows: activePlans } = await pool.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' AND current_period_end>now() LIMIT 1", [req.user.sub]);
+  if (!activePlans[0]) return fail(res, 403, "An active subscription is required to create orders");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
