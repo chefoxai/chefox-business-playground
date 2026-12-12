@@ -125,6 +125,8 @@ env \
   CORS_ORIGINS=http://localhost:8080 \
   N8N_TENANT_WEBHOOK_SECRET="chefox-disposable-backup-test-internal-secret" \
   N8N_TENANT_WEBHOOK_URL=http://127.0.0.1:9999/webhook/tenant-test \
+  FACEBOOK_APP_ID=123456789 \
+  FACEBOOK_REDIRECT_URI=https://api.example.test/api/public/facebook/callback \
   FACEBOOK_APP_SECRET=ci-test-meta-app-secret \
   FACEBOOK_VERIFY_TOKEN=ci-test-verify-token \
   RESEND_API_KEY=ci-only-resend-key \
