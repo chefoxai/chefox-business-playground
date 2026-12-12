@@ -121,7 +121,7 @@ Restart the API. Migration 013 will create the correct AES-256-GCM encrypted vau
 
 ## Current launch limitations
 
-- Signup email verification and password-reset email delivery are not implemented; configure a verified transactional email sender before enabling these account-security flows.
+- Signup email verification is not implemented yet. Password recovery uses single-use, 30-minute tokens; configure a verified Resend sender with `RESEND_API_KEY` and `EMAIL_FROM` before enabling customer password recovery.
 - Per-customer n8n workflow provisioning is manual; the shared tenant workflow must be imported,
   configured with the private internal secret and Gemini credentials, tested, and activated.
 - Subscription requests record manual bKash/Nagad payments for administrator review; this is
