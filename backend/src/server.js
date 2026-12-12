@@ -334,6 +334,7 @@ app.post("/api/auth/signup",
       console.error("Signup verification email failed:", emailError.message);
     }
     res.status(201).json({
+      user: { id:user.id,full_name:user.full_name,username:user.username,email:user.email,role:user.role,created_at:user.created_at },
       verificationRequired: true,
       email: user.email,
       message: emailSent
@@ -351,7 +352,7 @@ app.post("/api/auth/resend-verification",
   authRateLimit((req) => "resend-verification:" + String(req.body?.email || "").trim().toLowerCase(), 5),
   async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
     if (!resendApiKey || !emailFrom) return fail(res, 503, "Email verification is not configured yet");
     try {
       const { rows } = await pool.query("SELECT id,full_name,email FROM chefox.users WHERE email=$1 AND email_verified_at IS NULL LIMIT 1", [email]);
