@@ -338,3 +338,51 @@ export function LiveOverviewPage() {
     </>
   );
 }
+
+type InboxEvent = {
+  message_id: string;
+  sender_id: string;
+  message_text: string;
+  status: "received" | "forwarded" | "failed" | "pending";
+  received_at: string;
+  processed_at: string | null;
+  page_name: string;
+  page_id: string;
+};
+
+export function LiveInboxPage() {
+  const [events, setEvents] = useState<InboxEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ events: InboxEvent[] }>("/api/inbox/events")
+      .then((result) => { if (active) setEvents(result.events); })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load Messenger activity."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <>
+      <PageTitle title="Messenger activity" description="Verified incoming messages received by your connected Facebook Pages." />
+      <div className="demo-notice mb-5">This is an incoming-message activity log. Live two-way conversation controls and human handover are not available in this release. AI replies require the shared n8n workflow to be imported and activated.</div>
+      {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+      <div className="chart-panel !p-0">
+        {loading ? <p className="p-5 text-sm text-muted-foreground">Loading Messenger activity…</p> : events.length === 0 ? <p className="p-5 text-sm text-muted-foreground">No verified Messenger messages have arrived yet. Connect a Facebook Page and configure its Meta webhook.</p> : (
+          <div className="divide-y divide-border">
+            {events.map((event) => <article key={event.message_id} className="p-5">
+              <div className="flex flex-wrap justify-between gap-3 mb-3">
+                <div><p className="font-semibold text-sm">{event.page_name}</p><p className="text-xs text-muted-foreground mt-1">Sender ID: {event.sender_id}</p></div>
+                <div className="text-right"><span className="status">{event.status}</span><p className="text-[10px] text-muted-foreground mt-2">{new Date(event.received_at).toLocaleString("en-BD")}</p></div>
+              </div>
+              <p className="text-sm whitespace-pre-wrap">{event.message_text}</p>
+              <p className="text-[10px] text-muted-foreground mt-3">Message ID: {event.message_id}</p>
+            </article>)}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
