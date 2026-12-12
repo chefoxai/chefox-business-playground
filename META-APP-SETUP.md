@@ -53,7 +53,7 @@ The API encrypts Page access tokens using AES-256-GCM. Keep a protected backup o
 3. Use a separate test Facebook Page; do not use GITOS while the legacy GITOS automation is still active.
 4. Sign in to Chefox, submit a package payment and have an admin approve it.
 5. Connect the test Page from the Account page. Confirm the Page appears and its webhook status says subscribed.
-6. Import `automation/n8n/chefox-tenant-messenger.workflow.json` into the private n8n editor. Replace the internal API secret and Gemini API key placeholders, choose a currently supported Gemini model, save and activate the workflow.
+6. Import `automation/n8n/chefox-tenant-messenger.workflow.json` into the private n8n editor. Create an n8n **Header Auth** credential named `Chefox Internal API` with header `x-chefox-internal-key` and the exact `N8N_TENANT_WEBHOOK_SECRET` value; select it on the five internal API HTTP Request nodes. Create another Header Auth credential named `Gemini API` with header `x-goog-api-key` and your Gemini API key; select it on `Generate Structured AI Reply`. Choose a currently supported Gemini model, save and activate the workflow. The workflow JSON contains no real secrets; n8n stores credentials encrypted.
 7. Send a test text message to the Page. Confirm the event appears in Messenger activity, the AI reply arrives, and a complete order creates one order and reduces stock once.
 8. Retry a failed event from the activity log and confirm it does not create a duplicate order.
 9. Only after the end-to-end test passes, prepare the Meta App Review submission and onboarding instructions for external customers.
