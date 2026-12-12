@@ -126,20 +126,9 @@ docker volume inspect n8n_data >/dev/null
 echo "Validating base Docker Compose configuration..."
 docker compose --env-file "$ENV_FILE" -f docker-compose.yml config --quiet
 
-if grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.{8,}; then
+if grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.{8,}$' "$ENV_FILE"; then
   echo "Validating Cloudflare Tunnel overlay..."
   docker compose --env-file "$ENV_FILE" -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
-elif [[ "$PRODUCTION" == true ]]; then
-  echo "ERROR: Cloudflare Tunnel token is required for production." >&2
-  exit 1
-else
-  echo "WARN: Cloudflare Tunnel overlay not checked because no tunnel token is configured."
-fi
-
-echo "Preflight completed. No containers, volumes, migrations, or credentials were changed."
- "$ENV_FILE"; then
-  echo "Validating Cloudflare Tunnel overlay..."
-  docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
 elif [[ "$PRODUCTION" == true ]]; then
   echo "ERROR: Cloudflare Tunnel token is required for production." >&2
   exit 1
