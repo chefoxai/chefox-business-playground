@@ -31,7 +31,7 @@ VALUES
 ON CONFLICT (slug) DO UPDATE SET
  name=EXCLUDED.name, description=EXCLUDED.description,
  monthly_price_bdt=EXCLUDED.monthly_price_bdt, yearly_price_bdt=EXCLUDED.yearly_price_bdt,
- features=EXCLUDED.features;
+ DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS chefox.subscriptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
