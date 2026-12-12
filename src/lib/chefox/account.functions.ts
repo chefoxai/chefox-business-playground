@@ -7,7 +7,7 @@ export async function submitPurchase({ data }: { data: PurchaseInput }) {
 export async function signInWithIdentifier({ data }: { data: { identifier: string; password: string } }) {
   return apiRequest<{ user: any }>("/api/auth/login", { method: "POST", body: JSON.stringify(data) });
 }
-export async function signUpAccount(data: { fullName: string; username: string; email: string; password: string }) {
+export async function signUpAccount(data: { fullName: string; username: string; email: string; password: string; termsAccepted: boolean }) {
   return apiRequest<{ verificationRequired: boolean; email: string; message: string }>("/api/auth/signup", { method: "POST", body: JSON.stringify(data) });
 }
 export async function getAdminOverview() { return apiRequest<any>("/api/admin/overview", {}, true); }
