@@ -42,6 +42,8 @@ Set these in the local private `.env` only. Do not put any of them in frontend c
 - `FACEBOOK_TOKEN_ENCRYPTION_KEY` — exactly 64 hexadecimal characters (32 random bytes).
 - `N8N_TENANT_WEBHOOK_SECRET` — separate random value of at least 32 characters.
 
+Server-side Graph API calls include Meta's `appsecret_proof` calculated from the app secret and access token. After validating the integration, enable **Require App Secret** in the app's Advanced security settings if it is available for the app.
+
 The API encrypts Page access tokens using AES-256-GCM. Keep a protected backup of the token-encryption key separately from the PostgreSQL backup. If the key is lost, stored Page tokens cannot be decrypted and Pages must be reconnected.
 
 ## 4. Test before inviting customers
