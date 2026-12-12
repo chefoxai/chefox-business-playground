@@ -1,10 +1,23 @@
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { randomUUID, createHmac } from 'node:crypto';
 import pg from 'pg';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const backendDir = new URL('..', import.meta.url);
 const children = new Set();
+let fakeN8nRequests = 0;
+const fakeN8n = createServer((request,response) => {
+  request.resume();
+  if (request.method === 'POST' && request.url === '/webhook/tenant-test') {
+    fakeN8nRequests += 1;
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end('{\"accepted\":true}');
+    return;
+  }
+  response.writeHead(404);
+  response.end();
+});
 
 function startApi(port) {
   const child = spawn(process.execPath, ['src/server.js'], {
@@ -270,7 +283,15 @@ async function verifyCustomerWorkflows() {
   if (quotaResponse.status !== 200) throw new Error('Meta webhook quota test request failed');
   const quotaEvent = await pool.query("SELECT status FROM chefox.facebook_message_events WHERE message_id=$1", ['ci-quota-'+unique]);
   if (quotaEvent.rows[0]?.status !== 'pending') throw new Error('Monthly AI message quota was not enforced');
+  if (fakeN8nRequests !== 0) throw new Error('An event over the monthly quota was forwarded to n8n');
   await pool.query("UPDATE chefox.plans SET monthly_ai_messages=1000 WHERE slug='starter'");
+  const retried = await apiRequest('/api/inbox/events/' + encodeURIComponent('ci-quota-'+unique) + '/retry', {
+    method: 'POST',
+    cookie,
+  });
+  if (retried.response.status !== 200 || fakeN8nRequests !== 1) throw new Error('Pending Messenger event could not be retried after quota reset');
+  const retriedStatus = await pool.query("SELECT status FROM chefox.facebook_message_events WHERE message_id=$1", ['ci-quota-'+unique]);
+  if (retriedStatus.rows[0]?.status !== 'forwarded') throw new Error('Retried Messenger event was not marked forwarded');
 
   const adminSignup = await apiRequest('/api/auth/signup', {
     method: 'POST',
@@ -395,6 +416,8 @@ async function stopApi(child) {
   children.delete(child);
 }
 
+await new Promise((resolve) => fakeN8n.listen(9999, '127.0.0.1', resolve));
+
 try {
   // Start two API instances together to exercise the PostgreSQL advisory lock.
   const first = startApi(3001);
@@ -415,6 +438,7 @@ try {
   await stopApi(restarted);
   console.log('PostgreSQL migration concurrency and restart tests passed');
 } finally {
+  await new Promise((resolve) => fakeN8n.close(resolve));
   await Promise.all([...children].map((child) => stopApi(child)));
   await pool.end();
 }
