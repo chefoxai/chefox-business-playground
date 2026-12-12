@@ -18,6 +18,19 @@ const fakeN8n = createServer((request,response) => {
   response.writeHead(404);
   response.end();
 });
+const sentEmails = [];
+const fakeResend = createServer(async (request,response) => {
+  let body = '';
+  for await (const chunk of request) body += chunk;
+  if (request.method === 'POST' && request.url === '/emails' && request.headers.authorization === 'Bearer ci-only-resend-key') {
+    sentEmails.push(JSON.parse(body));
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end('{"id":"email-ci"}');
+    return;
+  }
+  response.writeHead(401, { 'Content-Type': 'application/json' });
+  response.end('{"error":"unauthorized"}');
+});
 
 function startApi(port) {
   const child = spawn(process.execPath, ['src/server.js'], {
@@ -505,6 +518,44 @@ async function verifyCustomerWorkflows() {
   if (orders.data.orders?.length !== 2) throw new Error('Customer order history was not persisted');
   const savedOrder = orders.data.orders.find((item) => item.id === order.data.order.id);
   if (Number(savedOrder?.items?.[0]?.unitCost) !== 60) throw new Error('Order did not preserve the product cost snapshot');
+
+  const recoverySignup = await apiRequest('/api/auth/signup', {
+    method: 'POST',
+    body: {
+      fullName: 'CI Recovery Customer',
+      username: `recover_${unique}`,
+      email: `recover-${unique}@example.test`,
+      password: 'ci-old-password-123',
+    },
+  });
+  if (recoverySignup.response.status !== 201) throw new Error('Password recovery test signup failed');
+  const oldRecoveryCookie = recoverySignup.response.headers.get('set-cookie')?.split(';', 1)[0];
+  const forgot = await apiRequest('/api/auth/forgot-password', {
+    method: 'POST',
+    body: { email: `recover-${unique}@example.test` },
+  });
+  if (forgot.response.status !== 200 || sentEmails.length !== 1) throw new Error('Password reset email was not sent');
+  const resetLink = sentEmails.pop()?.html?.match(/href="([^"]+)"/)?.[1];
+  if (!resetLink) throw new Error('Password reset email did not contain a reset link');
+  const resetToken = new URL(resetLink).searchParams.get('token');
+  if (!resetToken) throw new Error('Password reset token was missing from the email link');
+  const reset = await apiRequest('/api/auth/reset-password', {
+    method: 'POST',
+    body: { token: resetToken, password: 'ci-new-password-456' },
+  });
+  if (reset.response.status !== 200) throw new Error('Password reset failed: ' + JSON.stringify(reset.data));
+  const revokedSession = await apiRequest('/api/auth/me', { cookie: oldRecoveryCookie });
+  if (revokedSession.response.status !== 401) throw new Error('Password reset did not revoke existing sessions');
+  const newLogin = await apiRequest('/api/auth/login', {
+    method: 'POST',
+    body: { identifier: `recover-${unique}@example.test`, password: 'ci-new-password-456' },
+  });
+  if (newLogin.response.status !== 200) throw new Error('New password could not be used to log in');
+  const newCookie = newLogin.response.headers.get('set-cookie')?.split(';', 1)[0];
+  const logout = await apiRequest('/api/auth/logout', { method: 'POST', cookie: newCookie });
+  if (logout.response.status !== 200) throw new Error('Secure logout failed');
+  const revokedByLogout = await apiRequest('/api/auth/me', { cookie: newCookie });
+  if (revokedByLogout.response.status !== 401) throw new Error('Logout did not revoke the session');
 }
 
 async function stopApi(child) {
@@ -518,6 +569,7 @@ async function stopApi(child) {
 }
 
 await new Promise((resolve) => fakeN8n.listen(9999, '127.0.0.1', resolve));
+await new Promise((resolve) => fakeResend.listen(9998, '127.0.0.1', resolve));
 
 try {
   // Start two API instances together to exercise the PostgreSQL advisory lock.
@@ -539,7 +591,7 @@ try {
   await stopApi(restarted);
   console.log('PostgreSQL migration concurrency and restart tests passed');
 } finally {
-  await new Promise((resolve) => fakeN8n.close(resolve));
+  await Promise.all([new Promise((resolve) => fakeN8n.close(resolve)),new Promise((resolve) => fakeResend.close(resolve))]);
   await Promise.all([...children].map((child) => stopApi(child)));
   await pool.end();
 }
