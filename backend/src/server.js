@@ -315,8 +315,9 @@ app.post("/api/subscriptions", auth, async (req, res) => {
   } finally { client.release(); }
 });
 
-app.post("/api/facebook/connect", auth, async (req, res) => {
-  if (!facebookAppId || !facebookRedirectUri) return fail(res, 503, "Facebook connection is not configured yet");
+app.post("/api/facebook/connect", auth, authRateLimit(() => "facebook-connect", 10), async (req, res) => {
+  if (!facebookAppId || !facebookAppSecret || !facebookRedirectUri) return fail(res, 503, "Facebook connection is not configured yet");
+  try { facebookTokenKey(); } catch { return fail(res, 503, "Facebook token encryption is not configured yet"); }
   try {
     const { rows } = await pool.query("SELECT id FROM chefox.subscriptions WHERE user_id=$1 AND status='active' ORDER BY created_at DESC LIMIT 1", [req.user.sub]);
     if (!rows[0]) return fail(res, 403, "Activate a package before connecting a Facebook Page");
