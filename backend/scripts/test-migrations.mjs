@@ -175,6 +175,13 @@ async function verifyCustomerWorkflows() {
   });
   if (insufficient.response.status !== 409) throw new Error('Insufficient inventory was not rejected');
 
+  const delivered = await apiRequest('/api/orders/' + encodeURIComponent(order.data.order.id), {
+    method: 'PATCH',
+    cookie,
+    body: { status: 'Delivered' },
+  });
+  if (delivered.response.status !== 200) throw new Error('Order could not transition to Delivered');
+
   const returned = await apiRequest('/api/orders/' + encodeURIComponent(order.data.order.id), {
     method: 'PATCH',
     cookie,
