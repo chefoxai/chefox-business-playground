@@ -1441,7 +1441,7 @@ app.post("/internal/tenant/orders", async (req, res) => {
     const sameItems = requestedEntries.length === pendingEntries.length && requestedEntries.every(([id,qty],index) => pendingEntries[index]?.[0] === id && pendingEntries[index]?.[1] === qty);
     const sameCustomer = pendingOrder
       && String(pendingOrder.customerName || "").trim().toLowerCase() === customerName.toLowerCase()
-      && String(pendingOrder.customerPhone || "").replace(/\\D/g,"") === customerPhone.replace(/\\D/g,"")
+      && String(pendingOrder.customerPhone || "").replace(/\D/g,"") === customerPhone.replace(/\D/g,"")
       && String(pendingOrder.deliveryAddress || "").trim().toLowerCase() === deliveryAddress.toLowerCase();
     if (!sameCustomer || !sameItems) {
       await client.query("ROLLBACK");
