@@ -214,7 +214,7 @@ export function LiveOrdersPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [form, setForm] = useState({ customerName: "", customerPhone: "", deliveryAddress: "", productId: "", quantity: "1", deliveryFee: "0" });
+  const [form, setForm] = useState({ customerName: "", customerPhone: "", deliveryAddress: "", productId: "", quantity: "1" });
 
   async function loadData() {
     setLoading(true);
@@ -248,13 +248,12 @@ export function LiveOrdersPage() {
           customerName: form.customerName,
           customerPhone: form.customerPhone,
           deliveryAddress: form.deliveryAddress,
-          deliveryFee: Number(form.deliveryFee),
           channel: "manual",
           items: [{ productId: form.productId, quantity: Number(form.quantity) }],
         }),
       });
       setNotice("Order " + result.order.order_number + " created. Inventory has been updated.");
-      setForm({ customerName: "", customerPhone: "", deliveryAddress: "", productId: products[0]?.id || "", quantity: "1", deliveryFee: "0" });
+      setForm({ customerName: "", customerPhone: "", deliveryAddress: "", productId: products[0]?.id || "", quantity: "1" });
       await loadData();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create the order.");
@@ -296,7 +295,6 @@ export function LiveOrdersPage() {
               <label className="text-xs sm:col-span-2">Delivery address<Input required minLength={5} maxLength={500} value={form.deliveryAddress} onChange={(e) => setForm({ ...form, deliveryAddress: e.target.value })} /></label>
               <label className="text-xs">Product<select className="field-select w-full mt-1" required value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}>{products.map((product) => <option key={product.id} value={product.id}>{product.name} · {money(product.price)} · stock {product.stock}</option>)}</select></label>
               <label className="text-xs">Quantity<Input required type="number" min="1" step="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></label>
-              <label className="text-xs">Delivery fee (BDT)<Input type="number" min="0" step="0.01" value={form.deliveryFee} onChange={(e) => setForm({ ...form, deliveryFee: e.target.value })} /></label>
             </div>
             <Button type="submit" disabled={saving || !form.productId} className="mt-4">{saving ? "Creating…" : "Create order"}</Button>
           </>
