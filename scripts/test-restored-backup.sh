@@ -14,12 +14,12 @@ if [[ -z "$BACKUP" || ! -f "$BACKUP" ]]; then
   echo "Usage: bash scripts/test-restored-backup.sh /path/to/chefox-db-backup.dump" >&2
   exit 2
 fi
-BACKUP="$(realpath "$BACKUP")"
-ENV_FILE="$(realpath "$ENV_FILE")"
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "ERROR: environment file is missing. Set CHEFOX_ENV_FILE or place .env in the repository root." >&2
   exit 1
 fi
+BACKUP="$(realpath "$BACKUP")"
+ENV_FILE="$(realpath "$ENV_FILE")"
 if ! docker inspect -f '{{.State.Running}}' "$PG_CONTAINER" 2>/dev/null | grep -qx true; then
   echo "ERROR: existing PostgreSQL container '$PG_CONTAINER' is not running; no containers were changed." >&2
   exit 1
