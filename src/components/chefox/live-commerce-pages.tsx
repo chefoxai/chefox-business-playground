@@ -386,3 +386,52 @@ export function LiveInboxPage() {
     </>
   );
 }
+
+type SubscriptionSummary = {
+  id: string;
+  status: string;
+  amount_bdt: number;
+  billing_cycle: string;
+  current_period_end: string | null;
+  plans?: { name: string };
+};
+
+export function LiveSubscriptionPage() {
+  const [subscriptions, setSubscriptions] = useState<SubscriptionSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ subscriptions: SubscriptionSummary[] }>("/api/account/overview")
+      .then((result) => { if (active) setSubscriptions(result.subscriptions); })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load subscription details."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const current = subscriptions.find((item) => item.status === "active");
+  return (
+    <>
+      <PageTitle title="Subscription & billing" description="Review your package and payment approval status." />
+      {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+      <div className="chart-panel mb-6">
+        {loading ? <p className="text-sm text-muted-foreground">Loading subscription…</p> : current ? (
+          <>
+            <span className="status">Active package</span>
+            <h2 className="text-2xl font-bold mt-3">{current.plans?.name || "Chefox package"}</h2>
+            <p className="text-sm text-muted-foreground mt-2">{money(current.amount_bdt)} · {current.billing_cycle}</p>
+            {current.current_period_end && <p className="text-sm mt-4">Valid until {new Date(current.current_period_end).toLocaleDateString("en-BD")}</p>}
+          </>
+        ) : <><h2 className="font-semibold text-lg">No active package</h2><p className="text-sm text-muted-foreground mt-2">Choose a package and submit your bKash or Nagad transaction for admin review.</p></>}
+        <Button asChild className="mt-5"><Link to="/account">Manage package and payments</Link></Button>
+      </div>
+      <div className="chart-panel !p-0">
+        <div className="p-5 border-b"><h2 className="font-semibold">Payment history</h2></div>
+        {loading ? <p className="p-5 text-sm text-muted-foreground">Loading payment history…</p> : subscriptions.length === 0 ? <p className="p-5 text-sm text-muted-foreground">No payment submissions yet.</p> : (
+          <div className="table-scroll"><table className="data-table"><thead><tr><th>PACKAGE</th><th>AMOUNT</th><th>BILLING</th><th>STATUS</th><th>VALID UNTIL</th></tr></thead><tbody>
+            {subscriptions.map((item) => <tr key={item.id}><td>{item.plans?.name || "Package"}</td><td>{money(item.amount_bdt)}</td><td>{item.billing_cycle}</td><td><span className="status">{item.status.replaceAll("_", " ")}</span></td><td>{item.current_period_end ? new Date(item.current_period_end).toLocaleDateString("en-BD") : "—"}</td></tr>)}
+          </tbody></table></div>
+        )}
+      </div>
+    </>
+  );
+}
