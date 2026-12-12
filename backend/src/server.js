@@ -670,41 +670,78 @@ app.get("/api/public/facebook/callback", async (req, res) => {
       [userId],
     );
     if (!planRows[0]) return finish("subscription_expired");
-    const { rows: existingPageRows } = await pool.query("SELECT page_id FROM chefox.facebook_pages WHERE user_id=$1", [userId]);
-    const existingPageIds = new Set(existingPageRows.map((row) => row.page_id));
-    let totalPageCount = existingPageIds.size;
     let savedCount = 0;
     let skippedForLimit = false;
     let skippedForOwnership = false;
     for (const page of pages) {
       if (!page.id || !page.name || !page.access_token) continue;
       const facebookPageId = String(page.id);
-      const { rows: ownerRows } = await pool.query("SELECT user_id FROM chefox.facebook_pages WHERE page_id=$1 LIMIT 1", [facebookPageId]);
-      if (ownerRows[0] && ownerRows[0].user_id !== userId) {
-        skippedForOwnership = true;
-        continue;
-      }
-      if (!existingPageIds.has(facebookPageId) && totalPageCount >= planRows[0].max_pages) {
-        skippedForLimit = true;
-        continue;
-      }
       const encrypted = encryptFacebookToken(page.access_token);
-      let savedPages;
+      const client = await pool.connect();
+      let pageRowId = null;
       try {
-        ({ rows: savedPages } = await pool.query("INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,page_url,status) VALUES($1,$2,$3,$4,'connected') ON CONFLICT(user_id,page_id) DO UPDATE SET page_name=EXCLUDED.page_name,page_url=EXCLUDED.page_url,status='connected' RETURNING id", [userId,facebookPageId,String(page.name),page.link || ("https://www.facebook.com/" + page.id)]));
+        await client.query("BEGIN");
+        // Serialize Page additions per customer so simultaneous OAuth callbacks
+        // cannot exceed the package's max_pages allowance.
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [userId]);
+        const { rows: currentPlans } = await client.query(
+          "SELECT p.max_pages FROM chefox.subscriptions s JOIN chefox.plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>now() ORDER BY s.created_at DESC LIMIT 1",
+          [userId],
+        );
+        if (!currentPlans[0]) {
+          await client.query("ROLLBACK");
+          return finish("subscription_expired");
+        }
+        const { rows: ownerRows } = await client.query(
+          "SELECT user_id FROM chefox.facebook_pages WHERE page_id=$1 FOR UPDATE",
+          [facebookPageId],
+        );
+        if (ownerRows[0] && ownerRows[0].user_id !== userId) {
+          await client.query("ROLLBACK");
+          skippedForOwnership = true;
+          continue;
+        }
+        const { rows: existingRows } = await client.query(
+          "SELECT id FROM chefox.facebook_pages WHERE user_id=$1 AND page_id=$2 FOR UPDATE",
+          [userId,facebookPageId],
+        );
+        if (!existingRows[0]) {
+          const { rows: counts } = await client.query(
+            "SELECT count(*)::int AS total FROM chefox.facebook_pages WHERE user_id=$1",
+            [userId],
+          );
+          if (counts[0].total >= currentPlans[0].max_pages) {
+            await client.query("ROLLBACK");
+            skippedForLimit = true;
+            continue;
+          }
+        }
+        const { rows: savedPages } = await client.query(
+          "INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,page_url,status) VALUES($1,$2,$3,$4,'connected') ON CONFLICT(user_id,page_id) DO UPDATE SET page_name=EXCLUDED.page_name,page_url=EXCLUDED.page_url,status='connected' RETURNING id",
+          [userId,facebookPageId,String(page.name),page.link || ("https://www.facebook.com/" + facebookPageId)],
+        );
+        pageRowId = savedPages[0].id;
+        await client.query(
+          "INSERT INTO chefox.facebook_page_secrets(page_id,access_token_ciphertext,access_token_iv,access_token_auth_tag,key_version) VALUES($1,$2,$3,$4,1) ON CONFLICT(page_id) DO UPDATE SET access_token_ciphertext=EXCLUDED.access_token_ciphertext,access_token_iv=EXCLUDED.access_token_iv,access_token_auth_tag=EXCLUDED.access_token_auth_tag,key_version=1,updated_at=now()",
+          [pageRowId,encrypted.ciphertext,encrypted.iv,encrypted.authTag],
+        );
+        await client.query("COMMIT");
       } catch (error) {
-        // The unique Page-ownership index also protects simultaneous OAuth
-        // callbacks for two Chefox accounts that both manage the same Page.
-        if (error.code === "23505") { skippedForOwnership = true; continue; }
+        await client.query("ROLLBACK").catch(() => {});
+        // The global unique index also protects two different customers
+        // connecting the same Facebook Page at the same time.
+        if (error.code === "23505") {
+          skippedForOwnership = true;
+          continue;
+        }
         throw error;
+      } finally {
+        client.release();
       }
-      const pageRowId = savedPages[0].id;
-      await pool.query("INSERT INTO chefox.facebook_page_secrets(page_id,access_token_ciphertext,access_token_iv,access_token_auth_tag,key_version) VALUES($1,$2,$3,$4,1) ON CONFLICT(page_id) DO UPDATE SET access_token_ciphertext=EXCLUDED.access_token_ciphertext,access_token_iv=EXCLUDED.access_token_iv,access_token_auth_tag=EXCLUDED.access_token_auth_tag,key_version=1,updated_at=now()", [pageRowId,encrypted.ciphertext,encrypted.iv,encrypted.authTag]);
       let webhookSubscribed = false;
-      try { webhookSubscribed = await subscribeFacebookPage(String(page.id),page.access_token); }
+      try { webhookSubscribed = await subscribeFacebookPage(facebookPageId,page.access_token); }
       catch (error) { console.error("Facebook Page webhook subscription failed:", error.message); }
       await pool.query("UPDATE chefox.facebook_pages SET webhook_subscribed=$1 WHERE id=$2", [webhookSubscribed,pageRowId]);
-      if (!existingPageIds.has(facebookPageId)) { existingPageIds.add(facebookPageId); totalPageCount += 1; }
       savedCount += 1;
     }
     const outcome = savedCount
