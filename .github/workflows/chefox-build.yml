@@ -3,9 +3,11 @@ on:
   push:
     branches:
       - feat/local-postgres-saas-backend
+      - feat/chefox-api-cloudflare-ingress
   pull_request:
     branches:
       - setup/local-docker-backend
+      - feat/local-postgres-saas-backend
 permissions:
   contents: read
 jobs:
@@ -24,7 +26,12 @@ jobs:
           POSTGRES_PASSWORD: ci-only-postgres-password
           JWT_SECRET: ci-only-jwt-secret-at-least-32-characters-long
           N8N_ENCRYPTION_KEY: ci-only-n8n-encryption-key-at-least-32
-        run: docker compose config --quiet
+          CLOUDFLARE_TUNNEL_TOKEN: ci-only-cloudflare-tunnel-token
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
+      - name: Validate Nginx proxy configuration
+        run: docker run --rm -v "$PWD/infra/webhook-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine nginx -t
       - name: Build local API container
         run: docker build -t chefox-api-check ./backend
       - name: Build GitHub Pages frontend
