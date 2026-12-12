@@ -90,3 +90,7 @@ jobs:
         run: bun run build:pages --base "/chefox-business-playground/"
         env:
           VITE_CHEFOX_API_URL: https://api.example.invalid
+      - name: Prepare GitHub Pages deployment artifact
+        run: node scripts/prepare-pages.mjs
+      - name: Verify custom domain in the Pages artifact
+        run: test "$(cat dist-pages/CNAME)" = "chefoxai.com"
