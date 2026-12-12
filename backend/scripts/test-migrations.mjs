@@ -46,12 +46,13 @@ async function verifySchema(label) {
   for (const name of ['products','orders','order_items','facebook_page_secrets','messenger_conversations']) if (!tableNames.has(name)) throw new Error(`${label}: missing ${name} table`);
 }
 
-async function apiRequest(path, { method = 'GET', cookie, body } = {}) {
+async function apiRequest(path, { method = 'GET', cookie, body, internalKey } = {}) {
   const response = await fetch(`http://127.0.0.1:3001${path}`, {
     method,
     headers: {
       Origin: 'http://localhost:8080',
       ...(cookie ? { Cookie: cookie } : {}),
+      ...(internalKey ? { 'x-chefox-internal-key': internalKey } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -168,6 +169,62 @@ async function verifyCustomerWorkflows() {
     body: { stock: 999 },
   });
   if (forbiddenUpdate.response.status !== 404) throw new Error('Cross-customer product update was not blocked');
+
+  const pageResult = await pool.query(
+    "INSERT INTO chefox.facebook_pages(user_id,page_id,page_name,status,webhook_subscribed) VALUES($1,$2,$3,'automation_active',true) RETURNING id",
+    [signup.data.user.id, '123456789012345', 'CI Test Page'],
+  );
+  const pageRecordId = pageResult.rows[0].id;
+  const internalKey = process.env.N8N_TENANT_WEBHOOK_SECRET;
+  if (!internalKey || internalKey.length < 32) throw new Error('CI internal webhook secret is not configured');
+
+  const savedContext = await apiRequest('/internal/tenant/conversation/save', {
+    method: 'POST',
+    internalKey,
+    body: { userId: signup.data.user.id, pageRecordId, senderId: '1234567890', context: { selectedProduct: product.data.product.id, quantity: 1 } },
+  });
+  if (savedContext.response.status !== 200) throw new Error('Messenger conversation context could not be saved');
+  const loadedContext = await apiRequest('/internal/tenant/conversation/get', {
+    method: 'POST',
+    internalKey,
+    body: { userId: signup.data.user.id, pageRecordId, senderId: '1234567890' },
+  });
+  if (loadedContext.data.context?.selectedProduct !== product.data.product.id) throw new Error('Messenger conversation context was not isolated and persisted');
+
+  const internalOrder = await apiRequest('/internal/tenant/orders', {
+    method: 'POST',
+    internalKey,
+    body: {
+      userId: signup.data.user.id,
+      pageRecordId,
+      senderId: '1234567890',
+      customerName: 'Messenger Buyer',
+      customerPhone: '01712345678',
+      deliveryAddress: '2 Messenger Road, Dhaka',
+      items: [{ productId: product.data.product.id, quantity: 1 }],
+    },
+  });
+  if (internalOrder.response.status !== 201 || internalOrder.data.order.channel !== 'messenger') throw new Error('Internal Messenger order creation failed: ' + JSON.stringify(internalOrder.data));
+  const clearedContext = await apiRequest('/internal/tenant/conversation/get', {
+    method: 'POST',
+    internalKey,
+    body: { userId: signup.data.user.id, pageRecordId, senderId: '1234567890' },
+  });
+  if (Object.keys(clearedContext.data.context || {}).length !== 0) throw new Error('Successful order did not clear Messenger conversation context');
+
+  const crossTenantContext = await apiRequest('/internal/tenant/conversation/save', {
+    method: 'POST',
+    internalKey,
+    body: { userId: secondSignup.data.user.id, pageRecordId, senderId: '1234567890', context: { hijack: true } },
+  });
+  if (crossTenantContext.response.status !== 404) throw new Error('Cross-customer Messenger context write was not blocked');
+
+  const unauthorizedInternal = await apiRequest('/internal/tenant/products', {
+    method: 'POST',
+    internalKey: 'incorrect-internal-key',
+    body: { userId: signup.data.user.id },
+  });
+  if (unauthorizedInternal.response.status !== 401) throw new Error('Internal API accepted an invalid secret');
 
   const orders = await apiRequest('/api/orders', { cookie });
   if (orders.data.orders?.length !== 1) throw new Error('Customer order history was not persisted');
