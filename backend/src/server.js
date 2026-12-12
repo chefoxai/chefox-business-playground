@@ -443,7 +443,7 @@ app.post("/api/auth/forgot-password",
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
     if (!resendApiKey || !emailFrom) return fail(res, 503, "Password recovery email is not configured yet");
     try {
-      const { rows } = await pool.query("SELECT id,full_name,email FROM chefox.users WHERE email=$1 LIMIT 1", [email]);
+      const { rows } = await pool.query("SELECT id,full_name,email FROM chefox.users WHERE email=$1 AND email_verified_at IS NOT NULL LIMIT 1", [email]);
       if (rows[0]) {
         const token = randomBytes(32).toString("base64url");
         await pool.query("DELETE FROM chefox.password_reset_tokens WHERE user_id=$1 AND consumed_at IS NULL", [rows[0].id]);
