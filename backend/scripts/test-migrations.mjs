@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -36,10 +37,105 @@ async function waitForHealth(child, port, label) {
 async function verifySchema(label) {
   const migrations = await pool.query('SELECT version FROM chefox.schema_migrations ORDER BY version');
   const plans = await pool.query('SELECT slug FROM chefox.plans ORDER BY slug');
-  if (migrations.rows.length !== 1 || migrations.rows[0].version !== '001_chefox_core') {
+  if (migrations.rows.length !== 2 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders') {
     throw new Error(`${label}: migration ledger is missing or contains unexpected versions`);
   }
   if (plans.rows.length !== 3) throw new Error(`${label}: expected exactly three seeded plans`);
+  const tables = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox'");
+  const tableNames = new Set(tables.rows.map((row) => row.table_name));
+  for (const name of ['products','orders','order_items']) if (!tableNames.has(name)) throw new Error(`${label}: missing ${name} table`);
+}
+
+async function apiRequest(path, { method = 'GET', cookie, body } = {}) {
+  const response = await fetch(`http://127.0.0.1:3001${path}`, {
+    method,
+    headers: {
+      Origin: 'http://localhost:8080',
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await response.json().catch(() => ({}));
+  return { response, data };
+}
+
+async function verifyCustomerWorkflows() {
+  const unique = randomUUID().replaceAll('-', '').slice(0, 10);
+  const signup = await apiRequest('/api/auth/signup', {
+    method: 'POST',
+    body: {
+      fullName: 'CI Customer',
+      username: `ci_${unique}`,
+      email: `ci-${unique}@example.test`,
+      password: 'ci-test-password-123',
+    },
+  });
+  if (signup.response.status !== 201) throw new Error('Customer signup API failed: ' + JSON.stringify(signup.data));
+  const cookie = signup.response.headers.get('set-cookie')?.split(';', 1)[0];
+  if (!cookie) throw new Error('Signup did not issue an HttpOnly session cookie');
+
+  const product = await apiRequest('/api/products', {
+    method: 'POST',
+    cookie,
+    body: { name: 'CI inventory item', sku: `CI-${unique}`, category: 'Testing', price: 100, stock: 5 },
+  });
+  if (product.response.status !== 201) throw new Error('Product creation API failed: ' + JSON.stringify(product.data));
+
+  const order = await apiRequest('/api/orders', {
+    method: 'POST',
+    cookie,
+    body: {
+      customerName: 'CI Buyer',
+      customerPhone: '01712345678',
+      deliveryAddress: '1 Test Road, Dhaka',
+      channel: 'website',
+      deliveryFee: 10,
+      items: [{ productId: product.data.product.id, quantity: 2 }],
+    },
+  });
+  if (order.response.status !== 201 || Number(order.data.order.total) !== 210) {
+    throw new Error('Order creation or total calculation failed: ' + JSON.stringify(order.data));
+  }
+
+  const inventory = await apiRequest('/api/products', { cookie });
+  const savedProduct = inventory.data.products?.find((item) => item.id === product.data.product.id);
+  if (!savedProduct || savedProduct.stock !== 3) throw new Error('Order did not decrement inventory correctly');
+
+  const insufficient = await apiRequest('/api/orders', {
+    method: 'POST',
+    cookie,
+    body: {
+      customerName: 'CI Buyer',
+      customerPhone: '01712345678',
+      deliveryAddress: '1 Test Road, Dhaka',
+      items: [{ productId: product.data.product.id, quantity: 4 }],
+    },
+  });
+  if (insufficient.response.status !== 409) throw new Error('Insufficient inventory was not rejected');
+
+  const secondSignup = await apiRequest('/api/auth/signup', {
+    method: 'POST',
+    body: {
+      fullName: 'Other Customer',
+      username: `other_${unique}`,
+      email: `other-${unique}@example.test`,
+      password: 'ci-test-password-123',
+    },
+  });
+  if (secondSignup.response.status !== 201) throw new Error('Second customer signup failed');
+  const secondCookie = secondSignup.response.headers.get('set-cookie')?.split(';', 1)[0];
+  const otherInventory = await apiRequest('/api/products', { cookie: secondCookie });
+  if (otherInventory.data.products?.length !== 0) throw new Error('Product ownership isolation failed');
+  const forbiddenUpdate = await apiRequest(`/api/products/${product.data.product.id}`, {
+    method: 'PATCH',
+    cookie: secondCookie,
+    body: { stock: 999 },
+  });
+  if (forbiddenUpdate.response.status !== 404) throw new Error('Cross-customer product update was not blocked');
+
+  const orders = await apiRequest('/api/orders', { cookie });
+  if (orders.data.orders?.length !== 1) throw new Error('Customer order history was not persisted');
 }
 
 async function stopApi(child) {
@@ -67,6 +163,7 @@ try {
   const restarted = startApi(3001);
   await waitForHealth(restarted, 3001, 'restarted');
   await verifySchema('restart');
+  await verifyCustomerWorkflows();
   await stopApi(restarted);
   console.log('PostgreSQL migration concurrency and restart tests passed');
 } finally {
