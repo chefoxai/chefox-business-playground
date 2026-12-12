@@ -26,9 +26,18 @@ for (const [source, output] of Object.entries(workflow.connections || {})) {
     for (const edge of branch) if (!names.has(edge.node)) throw new Error("Connection target does not exist: " + edge.node);
   }
 }
-const serialized = JSON.stringify(workflow);
-if (!serialized.includes("REPLACE_WITH_N8N_TENANT_WEBHOOK_SECRET") || !serialized.includes("REPLACE_WITH_GEMINI_API_KEY")) {
-  throw new Error("Workflow credential placeholders are missing");
+const credentialNodeNames = ["Get Customer Products","Get Conversation Context","Create Messenger Order","Save Conversation Context","Send Messenger Reply","Generate Structured AI Reply"];
+for (const name of credentialNodeNames) {
+  const node = workflow.nodes.find((item) => item.name === name);
+  if (node?.parameters?.authentication !== "genericCredentialType" || node?.parameters?.genericAuthType !== "httpHeaderAuth") {
+    throw new Error("Node must use an encrypted n8n Header Auth credential: " + name);
+  }
+  if (node.parameters.headerParameters?.parameters?.some((header) => /key|secret|token/i.test(header.name || ""))) {
+    throw new Error("Static secret headers must not be stored in workflow JSON: " + name);
+  }
 }
-if (serialized.includes("AIza") || serialized.includes("EAAG")) throw new Error("A real external API token must never be committed in the workflow template");
+const serialized = JSON.stringify(workflow);
+if (serialized.includes("REPLACE_WITH_") || serialized.includes("AIza") || serialized.includes("EAAG")) {
+  throw new Error("Workflow JSON must not contain API key or access-token placeholders/secrets");
+}
 console.log("Tenant Messenger n8n workflow structure is valid");
