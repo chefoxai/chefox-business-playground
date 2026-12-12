@@ -724,7 +724,7 @@ await new Promise((resolve) => fakeResend.listen(9998, '127.0.0.1', resolve));
 try {
   // Start two API instances together to exercise the PostgreSQL advisory lock.
   const first = startApi(3001);
-  const second = startApi(3002, { PAYMENT_NAGAD_NUMBER: '' });
+  const second = startApi(3002);
   await Promise.all([
     waitForHealth(first, 3001, 'first'),
     waitForHealth(second, 3002, 'second'),
@@ -736,8 +736,11 @@ try {
   const restarted = startApi(3001);
   await waitForHealth(restarted, 3001, 'restarted');
   await verifySchema('restart');
+  const unconfiguredPaymentApi = startApi(3002, { PAYMENT_NAGAD_NUMBER: '' });
+  await waitForHealth(unconfiguredPaymentApi, 3002, 'unconfigured-payment');
   await verifyCustomerWorkflows();
   await verifyMetaWebhook();
+  await stopApi(unconfiguredPaymentApi);
   await stopApi(restarted);
   console.log('PostgreSQL migration concurrency and restart tests passed');
 } finally {
