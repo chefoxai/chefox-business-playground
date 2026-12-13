@@ -48,6 +48,7 @@ function startApi(port, extraEnv = {}) {
   for (const [key, value] of Object.entries(extraEnv)) {
     if (value === null) delete childEnv[key];
   }
+  console.log(`Starting test API on ${port}; transactional email configured: ${Boolean(childEnv.RESEND_API_KEY && childEnv.EMAIL_FROM)}`);
   const child = spawn(process.execPath, ['src/server.js'], {
     cwd: backendDir,
     env: childEnv,
@@ -243,7 +244,7 @@ async function verifySignupRequiresEmailDelivery() {
     },
   });
   if (attempt.response.status !== 503) {
-    throw new Error('Signup was accepted while transactional email was disabled');
+    throw new Error('Signup was accepted while transactional email was disabled (HTTP ' + attempt.response.status + ' on port ' + apiSecondPort + '): ' + JSON.stringify(attempt.data));
   }
   const stored = await pool.query('SELECT id FROM chefox.users WHERE email=$1', [email]);
   if (stored.rows.length !== 0) {
