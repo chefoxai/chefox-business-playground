@@ -25,6 +25,12 @@ if (!promptCode.includes("storeSettings") || !promptCode.includes("deliveryPolic
 if (!promptCode.includes("unitPrice") || !promptCode.includes("subtotal") || !promptCode.includes("deliveryFee") || !promptCode.includes("total")) throw new Error("Pending order context must retain the quoted prices and delivery total");
 if (promptCode.includes('"deliveryFee":number')) throw new Error("AI must not generate delivery fees");
 const aiNode = workflow.nodes.find((node) => node.name === "Generate Structured AI Reply");
+if (aiNode?.parameters?.url !== "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent") {
+  throw new Error("Tenant workflow must use the pinned, supported Gemini 3.8 Flash GenerateContent endpoint");
+}
+if (aiNode?.parameters?.jsonBody?.includes("responseMimeType") !== true) {
+  throw new Error("Gemini must return structured JSON for safe workflow parsing");
+}
 if (aiNode?.onError !== "continueRegularOutput") throw new Error("Gemini failures must fall back to a customer-safe reply");
 const parseCode = workflow.nodes.find((node) => node.name === "Parse AI Result")?.parameters?.jsCode || "";
 if (!parseCode.includes("দুঃখিত") || !parseCode.includes("JSON.parse")) throw new Error("Gemini parse failures must return a safe fallback reply");
