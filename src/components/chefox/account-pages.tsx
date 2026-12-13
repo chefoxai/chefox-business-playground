@@ -175,7 +175,7 @@ export function AccountPage() {
               <p className="font-semibold mb-2">Chefox AI payment instructions</p>
               <p>bKash {data.paymentModes?.bkash === "send_money" ? "(Send Money)" : "(Merchant Payment)"}: <span className="font-semibold tabular-nums">{data.paymentNumbers?.bkash || "Not configured"}</span></p>
               <p>Nagad: <span className="font-semibold tabular-nums">{data.paymentNumbers?.nagad || "Not configured"}</span></p>
-              {data.paymentNumbers?.bkash && data.paymentModes?.bkash === "send_money" && <p className="text-xs text-muted-foreground mt-2">Select Send Money in bKash and send to this number. Do not use Merchant Payment for this destination. Keep your transaction ID for verification.</p>}
+              {data.paymentNumbers?.bkash && data.paymentModes?.bkash === "send_money" && <div className="text-xs text-muted-foreground mt-2 space-y-1"><p>Select Send Money in bKash and send to this number. Do not use Merchant Payment for this destination. Keep your transaction ID for verification.</p><p>Business collection eligibility depends on your bKash account type. Confirm this use with bKash before accepting customer payments; its Personal Retail Account is designed for small-business collections.</p></div>}
               {!data.paymentNumbers?.bkash && !data.paymentNumbers?.nagad && <p className="text-xs text-muted-foreground mt-2">Payment destinations are not configured yet. Please contact Chefox AI support before sending money.</p>}
             </div>
             <label className="form-label" htmlFor="planId">Package</label>
