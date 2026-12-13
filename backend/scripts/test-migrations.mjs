@@ -315,7 +315,7 @@ async function verifyCustomerWorkflows() {
   if (preservedOAuthState.rows.length !== 1) throw new Error('Rejected cross-browser OAuth callback consumed the legitimate session state');
   await pool.query("DELETE FROM chefox.facebook_oauth_states WHERE state=$1", [oauthState]);
   const accountOverview = await apiRequest('/api/account/overview', { cookie });
-  if (accountOverview.response.status !== 200 || accountOverview.data.paymentNumbers?.bkash !== '01700000000' || accountOverview.data.paymentNumbers?.nagad !== '01800000000') {
+  if (accountOverview.response.status !== 200 || accountOverview.data.paymentNumbers?.bkash !== '01700000000' || accountOverview.data.paymentNumbers?.nagad !== '01800000000' || accountOverview.data.paymentModes?.bkash !== 'send_money') {
     throw new Error('Customer checkout did not receive the configured merchant payment destinations');
   }
   const unavailableMethod = await apiRequest('/api/subscriptions', {
