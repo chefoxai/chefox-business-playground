@@ -100,7 +100,7 @@ N8N_BACKUP="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'chefox-n8n-data-*.ta
 [[ -n "$DB_BACKUP" && -s "$DB_BACKUP" && -n "$N8N_BACKUP" && -s "$N8N_BACKUP" ]]
 docker exec -i "$PG_CONTAINER" pg_restore --list < "$DB_BACKUP" >/dev/null
 gzip -t "$N8N_BACKUP"
-if ! tar -tzf "$N8N_BACKUP" | grep -Fqx './database.sqlite'; then
+if ! tar -tzf "$N8N_BACKUP" | grep -Fx './database.sqlite' >/dev/null; then
   echo "ERROR: n8n backup does not contain database.sqlite; refusing to deploy." >&2
   exit 1
 fi
