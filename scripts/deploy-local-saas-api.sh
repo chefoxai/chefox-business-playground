@@ -70,7 +70,7 @@ docker exec "$PG_CONTAINER" pg_isready >/dev/null
 echo "Existing API, PostgreSQL, n8n and external n8n_data volume are present."
 
 echo "== 2/8: Fetch the validated SaaS release without touching your working tree =="
-git -C "$ROOT" fetch --quiet origin "$REMOTE_BRANCH"
+git -C "$ROOT" fetch --quiet origin "+refs/heads/$REMOTE_BRANCH:refs/remotes/origin/$REMOTE_BRANCH"
 REMOTE_REF="refs/remotes/origin/$REMOTE_BRANCH"
 git -C "$ROOT" rev-parse --verify "$REMOTE_REF^{commit}" >/dev/null
 WORKTREE_BASE="$(mktemp -d "${TMPDIR:-/tmp}/chefox-saas-rollout.XXXXXX")"
@@ -100,6 +100,10 @@ N8N_BACKUP="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'chefox-n8n-data-*.ta
 [[ -n "$DB_BACKUP" && -s "$DB_BACKUP" && -n "$N8N_BACKUP" && -s "$N8N_BACKUP" ]]
 docker exec -i "$PG_CONTAINER" pg_restore --list < "$DB_BACKUP" >/dev/null
 gzip -t "$N8N_BACKUP"
+if ! tar -tzf "$N8N_BACKUP" | grep -Eq "(^|/)database\\.sqlite$"; then
+  echo "ERROR: n8n backup does not contain database.sqlite; refusing to deploy." >&2
+  exit 1
+fi
 chmod 600 "$DB_BACKUP" "$N8N_BACKUP"
 echo "Both backup archives passed integrity checks."
 
