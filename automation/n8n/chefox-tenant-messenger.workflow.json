@@ -81,7 +81,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/REPLACE_WITH_SUPPORTED_GEMINI_MODEL:generateContent",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
         "sendQuery": false,
         "sendBody": true,
         "specifyBody": "json",
