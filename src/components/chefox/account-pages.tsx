@@ -47,6 +47,7 @@ export function AccountPage() {
       connected: "Facebook Page connection completed. Check each Page's webhook status below.",
       page_limit_reached: "Your package Page limit was reached. Upgrade your package to connect more Pages.",
       page_already_connected: "This Facebook Page is already connected to another Chefox account. Disconnect it there before connecting it here.",
+      identity_already_linked: "This Facebook account is already linked to another Chefox account. Sign in to that account or contact support.",
       connected_with_skipped_pages: "Some Pages were connected, but at least one is already linked to another Chefox account. Review the connected Pages below.",
       no_pages: "No Facebook Pages were available for this account.",
       subscription_expired: "Your package is not active. Submit a payment and wait for admin approval before connecting a Page.",
