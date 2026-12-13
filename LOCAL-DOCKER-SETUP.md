@@ -120,6 +120,14 @@ Nginx selects the correct upstream by hostname. Keep the tunnel token in `.env`;
 
 The GitHub Pages deployment defaults to `https://api.chefoxai.com` if the optional `CHEFOX_API_URL` repository variable is absent. Set that variable only if a different API origin is intentionally used. Redeploy Pages after changing the API origin.
 
+After the custom domain, API hostname and HTTPS are configured, run the read-only public smoke test from the WSL repository:
+
+```bash
+bash scripts/verify-public-saas.sh
+```
+
+It checks the public frontend, API/PostgreSQL health, the Starter/Business/Premium plan catalog, and credentialed CORS for both frontend origins. It does not modify DNS, containers, credentials, or data. Do not run it before the public hostnames are live; it is a launch verification, not a setup command.
+
 ## Meta and n8n tenant automation
 
 - Create a **separate Meta app for Chefox SaaS** and put that app's ID/secret in the Chefox `.env`. Keep the existing `massanger_automation` app and its GITOS webhook callback (`hooks.chefoxai.com`) unchanged; changing that app's callback would interrupt the existing GITOS workflow.
