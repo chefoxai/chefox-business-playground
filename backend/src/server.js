@@ -887,7 +887,7 @@ app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: fa
       }
     }
     if (!userId) {
-      await pool.query("UPDATE chefox.facebook_data_deletion_requests SET status='completed',completed_at=now() WHERE id=$1",[requestId]);
+      await pool.query("UPDATE chefox.facebook_data_deletion_requests SET facebook_user_id=encode(digest(facebook_user_id,'sha256'),'hex'),status='completed',completed_at=now() WHERE id=$1",[requestId]);
     }
     const apiOrigin = new URL(facebookRedirectUri).origin;
     res.status(200).json({
