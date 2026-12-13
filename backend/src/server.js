@@ -314,6 +314,12 @@ app.post("/api/auth/signup",
   if (!/^[a-z0-9_]{3,24}$/.test(username)) return fail(res, 400, "Username must be 3–24 lowercase letters, numbers or underscores");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address");
   if (password.length < 8 || password.length > 200) return fail(res, 400, "Password must be at least 8 characters");
+  // Do not create an account that cannot receive its mandatory verification link.
+  // Operators must configure a verified transactional-email sender before signup
+  // becomes available; users should never be left with an unverified orphan account.
+  if (!resendApiKey || !emailFrom) {
+    return fail(res, 503, "New account registration is temporarily unavailable while email verification is being configured. Please try again later.");
+  }
   try {
     const hash = await passwordHash(password);
     // Public signup must never grant administrator privileges based on an email address.
