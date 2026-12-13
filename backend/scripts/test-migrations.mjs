@@ -190,6 +190,29 @@ async function createVerifiedAccount(account) {
   return { response: { status: 201, headers: login.response.headers }, data: { user: rows[0] } };
 }
 
+async function verifySignupRequiresEmailDelivery() {
+  const unique = randomUUID().replaceAll('-', '').slice(0, 10);
+  const email = `email-disabled-${unique}@example.test`;
+  const attempt = await apiRequest('/api/auth/signup', {
+    method: 'POST',
+    port: apiSecondPort,
+    body: {
+      fullName: 'Email Disabled',
+      username: `email_disabled_${unique}`,
+      email,
+      password: 'ci-test-password-123',
+      termsAccepted: true,
+    },
+  });
+  if (attempt.response.status !== 503) {
+    throw new Error('Signup was accepted while transactional email was disabled');
+  }
+  const stored = await pool.query('SELECT id FROM chefox.users WHERE email=$1', [email]);
+  if (stored.rows.length !== 0) {
+    throw new Error('Signup created an unverified account without a deliverable verification email');
+  }
+}
+
 async function verifyCustomerWorkflows() {
   const unique = randomUUID().replaceAll('-', '').slice(0, 10);
   const termsRejected = await apiRequest('/api/auth/signup', {
@@ -764,8 +787,9 @@ try {
   const restarted = startApi(apiBasePort);
   await waitForHealth(restarted, apiBasePort, 'restarted');
   await verifySchema('restart');
-  const unconfiguredPaymentApi = startApi(apiSecondPort, { PAYMENT_NAGAD_NUMBER: '' });
-  await waitForHealth(unconfiguredPaymentApi, apiSecondPort, 'unconfigured-payment');
+  const unconfiguredPaymentApi = startApi(apiSecondPort, { PAYMENT_NAGAD_NUMBER: '', RESEND_API_KEY: '', EMAIL_FROM: '' });
+  await waitForHealth(unconfiguredPaymentApi, apiSecondPort, 'unconfigured-payment-and-email');
+  await verifySignupRequiresEmailDelivery();
   await verifyCustomerWorkflows();
   await verifyMetaWebhook();
   await stopApi(unconfiguredPaymentApi);
