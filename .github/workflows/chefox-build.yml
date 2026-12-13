@@ -76,6 +76,7 @@ jobs:
           CLOUDFLARE_TUNNEL_TOKEN: ci-only-cloudflare-tunnel-token
         run: |
           docker compose config --quiet
+          docker compose config | grep -q 'PAYMENT_BKASH_MODE: send_money'
           docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel config --quiet
       - name: Validate local maintenance scripts
         run: |
