@@ -7,16 +7,20 @@ Use a **new, separate Meta app** for Chefox SaaS. Do not change the existing `ma
 1. Create a new app in [Meta for Developers](https://developers.facebook.com/apps/).
 2. Add the products needed for Facebook Login, Webhooks and Messenger Platform.
 3. Set the app's website/app domain to `chefoxai.com`.
-4. Add this exact Valid OAuth Redirect URI:
+4. In App settings → Basic, use these public legal URLs (deploy the Pages site before submitting them):
+   - Privacy Policy: `https://chefoxai.com/privacy`
+   - Terms of Service: `https://chefoxai.com/terms`
+   - User Data Deletion: `https://chefoxai.com/data-deletion`
+5. Add this exact Valid OAuth Redirect URI:
 
    `https://api.chefoxai.com/api/public/facebook/callback`
 
-5. In the app's Webhooks product, select the **Page** object and set the callback URL to:
+6. In the app's Webhooks product, select the **Page** object and set the callback URL to:
 
    `https://api.chefoxai.com/api/public/facebook/webhook`
 
-6. Set the Verify Token to exactly the value stored in `FACEBOOK_VERIFY_TOKEN` in the private API `.env`.
-7. Subscribe the app to the `messages` Page webhook field. The API also subscribes each connected Page to `messages` through its Page `subscribed_apps` edge.
+7. Set the Verify Token to exactly the value stored in `FACEBOOK_VERIFY_TOKEN` in the private API `.env`.
+8. Subscribe the app to the `messages` Page webhook field. The API also subscribes each connected Page to `messages` through its Page `subscribed_apps` edge.
 
 Meta's Page Webhooks guide explains that the app must subscribe to the Page object and the Page must install the app; message webhooks require `pages_messaging`. The Page subscribed-apps API documents the Page-level subscription. See [Webhooks for Pages](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages) and [Page Subscribed Apps](https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps).
 
