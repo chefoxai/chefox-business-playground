@@ -1,4 +1,4 @@
-name: Deploy Chefox AI demo to GitHub Pages
+name: Deploy Chefox AI to GitHub Pages
 on:
   workflow_dispatch:
 permissions:
