@@ -4,11 +4,11 @@ This checklist separates code that is already in the repository from account-own
 
 ## 1. Domain and GitHub Pages
 
-- [ ] Confirm that `chefoxai.com` is registered and accessible in the Cloudflare account.
-- [ ] Confirm that Cloudflare is the authoritative DNS provider. If the domain uses another provider's nameservers, update DNS at the provider that is actually authoritative.
-- [ ] Add `chefoxai.com` as the GitHub Pages custom domain for this repository. The Pages artifact already includes a `CNAME` file containing `chefoxai.com`.
+- [x] Confirm that `chefoxai.com` is registered in the Cloudflare account (operator confirmed purchase).
+- [x] Confirm that Cloudflare is the authoritative DNS provider (operator-provided DNS screenshot showed the Cloudflare zone).
+- [x] Add `chefoxai.com` as the GitHub Pages custom domain for this repository (operator confirmed it is set). The Pages artifact also includes a `CNAME` file containing `chefoxai.com`.
 - [ ] Follow the current GitHub Pages domain-verification and DNS instructions in repository Settings → Pages. Do not substitute guessed A-record values.
-- [ ] Configure `www.chefoxai.com` as an intentional alias/redirect to the apex domain if it will be used. The API CORS allowlist is designed for the apex and www origins only.
+- [x] Configure `www.chefoxai.com` as an intentional DNS alias to the GitHub Pages host (operator-provided DNS screenshot showed the CNAME). The API CORS allowlist is designed for the apex and www origins only.
 - [ ] In repository Settings → Secrets and variables → Actions → Variables, set `CHEFOX_API_URL=https://api.chefoxai.com`.
 - [ ] After DNS and API ingress are ready, run the `Deploy Chefox AI to GitHub Pages` workflow manually. This workflow is intentionally manual so a code push cannot publish an unverified production site.
 
