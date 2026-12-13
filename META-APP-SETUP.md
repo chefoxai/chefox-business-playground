@@ -20,7 +20,7 @@ Use a **new, separate Meta app** for Chefox SaaS. Do not change the existing `ma
    `https://api.chefoxai.com/api/public/facebook/webhook`
 
 7. Set the Verify Token to exactly the value stored in `FACEBOOK_VERIFY_TOKEN` in the private API `.env`.
-8. Subscribe the app to the `messages` Page webhook field. The API also subscribes each connected Page to `messages` through its Page `subscribed_apps` edge.
+8. In the Page webhook field list, enable `messages` and `messaging_postbacks` (if shown for the selected API version). The API subscribes each connected Page to both fields through its Page `subscribed_apps` edge.
 
 Meta's Page Webhooks guide explains that the app must subscribe to the Page object and the Page must install the app; message webhooks require `pages_messaging`. The Page subscribed-apps API documents the Page-level subscription. See [Webhooks for Pages](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages) and [Page Subscribed Apps](https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps).
 
