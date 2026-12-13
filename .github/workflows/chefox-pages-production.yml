@@ -1,0 +1,52 @@
+name: Deploy Chefox AI to GitHub Pages (release branch)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # This workflow lives on the default branch so GitHub can dispatch it.
+      # The actual application source is checked out from the validated SaaS release branch.
+      - name: Checkout validated Chefox SaaS release
+        uses: actions/checkout@v4
+        with:
+          ref: feat/chefox-saas-consolidated
+
+      - uses: oven-sh/setup-bun@v2
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: actions/configure-pages@v5
+        id: pages
+
+      - name: Build static frontend for the Chefox custom domain
+        run: bun run build:pages --base "/"
+        env:
+          VITE_CHEFOX_API_URL: ${{ vars.CHEFOX_API_URL || 'https://api.chefoxai.com' }}
+
+      - name: Prepare GitHub Pages artifact
+        run: node scripts/prepare-pages.mjs
+
+      - name: Verify custom domain in the Pages artifact
+        run: test "$(cat dist-pages/CNAME)" = "chefoxai.com"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-pages
+
+      - uses: actions/deploy-pages@v4
+        id: deployment
