@@ -55,6 +55,12 @@ Use a new Meta developer app for Chefox SaaS. Do not reuse or change the existin
 - [ ] Complete Meta App Review / Advanced Access for the permissions required by customers outside the app's roles.
 - [ ] Test with a dedicated test Page first. Confirm webhook delivery, Page ownership isolation, token encryption, disconnect and reconnect before inviting external customers.
 
+### Additional privacy and deletion gate
+
+- [ ] Implement and test Meta's signed-request Data Deletion Callback for the Chefox app. The public `/data-deletion` page is instructions only; it is not a Meta callback endpoint and must not be entered as one.
+- [ ] Implement an authenticated customer account-deletion workflow that verifies account ownership, revokes/disconnects Page credentials, removes or anonymises tenant data, and records legally required retention. The current Contact-page support request is a manual request intake only; it does not execute deletion.
+- [ ] Test Meta deletion requests against a dedicated test Facebook identity and confirm the response contains the required confirmation code and status URL without deleting another tenant's data.
+
 ## 5. Merchant payments and subscriptions
 
 - [ ] Configure at least one real merchant destination: `PAYMENT_BKASH_NUMBER` and/or `PAYMENT_NAGAD_NUMBER`.
