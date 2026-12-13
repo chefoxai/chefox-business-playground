@@ -372,9 +372,10 @@ export function LiveOverviewPage() {
       {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
       {loading ? <p className="text-sm text-muted-foreground">Loading your business data…</p> : (
         <>
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-6">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-3">
             {metrics.map((metric) => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}</div><div className="metric-value">{metric.value}</div></div>)}
           </div>
+          <p className="text-xs text-muted-foreground mb-6">Gross profit uses the saved product cost on delivered orders. It excludes delivery expenses, payment fees, advertising and other operating costs.</p>
           <div className="chart-panel !p-0">
             <div className="chart-title !mb-0 p-5"><h2>Recent orders</h2><Button asChild variant="link" size="sm"><Link to="/dashboard/orders">View all orders <ShoppingCart className="w-4 h-4" /></Link></Button></div>
             {orders.length === 0 ? <p className="p-5 text-sm text-muted-foreground">No orders yet. Add products and create your first order.</p> : (
