@@ -78,6 +78,7 @@ jobs:
       - name: Validate local maintenance scripts
         run: |
           bash -n scripts/backup-local-stack.sh
+          bash -n scripts/deploy-local-saas-api.sh
           bash -n scripts/preflight-local-stack.sh
           bash -n scripts/test-preflight-local-stack.sh
           bash -n scripts/test-restored-backup.sh
