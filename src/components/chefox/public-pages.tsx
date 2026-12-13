@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, Mail, ShieldCheck, Globe, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SiteShell, PageTitle } from "./site-shell";
 import { FeatureGrid } from "./features";
-import { bdt, monthlyEquivalent, planCatalog } from "@/lib/chefox/plans";
+import { bdt, monthlyEquivalent } from "@/lib/chefox/plans";
 import { apiRequest } from "@/lib/chefox/api";
 export function FeaturesPage() {
   return (
@@ -70,8 +70,51 @@ export function HowPage() {
     </SiteShell>
   );
 }
+type PublicPlan = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  monthly_price_bdt: number;
+  yearly_price_bdt: number;
+  features: string[];
+};
+
 export function PricingCards() {
   const [yearly, setYearly] = useState(false);
+  const [plans, setPlans] = useState<PublicPlan[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ plans: PublicPlan[] }>("/api/plans")
+      .then((result) => {
+        if (active) setPlans(result.plans);
+      })
+      .catch((caught) => {
+        if (active) setError(caught instanceof Error ? caught.message : "Live pricing is temporarily unavailable.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (loading) {
+    return <p className="text-center text-sm text-muted-foreground py-12" role="status">Loading current packages…</p>;
+  }
+
+  if (error || plans.length === 0) {
+    return (
+      <p className="demo-notice text-center" role="alert">
+        {error || "No packages are currently available."} Please try again shortly or contact Chefox support.
+      </p>
+    );
+  }
+
   return (
     <>
       <div className="flex justify-center gap-2 mb-10">
@@ -83,34 +126,39 @@ export function PricingCards() {
         </Button>
       </div>
       <div className="grid md:grid-cols-3 gap-5">
-        {planCatalog.map((p) => (
-          <article key={p.name} className={`pricing-card ${p.featured ? "featured" : ""}`}>
-            {p.featured && <span className="popular-tag">MOST POPULAR</span>}
-            <h3 className="font-bold text-xl">{p.name}</h3>
-            <p className="text-xs text-muted-foreground mt-3">{p.copy}</p>
-            <div className="price">
-              {bdt(yearly ? monthlyEquivalent(p.yearly) : p.monthly)}
-              <small> / month</small>
-            </div>
-            <p className="text-xs text-muted-foreground mb-5">
-              {yearly ? `${bdt(p.yearly)} billed annually` : "Billed monthly"} · BDT
-            </p>
-            <Button asChild variant={p.featured ? "default" : "outline"} className="w-full">
-              <Link to="/signup">
-                Choose {p.name}
-                <ArrowRight />
-              </Link>
-            </Button>
-            <ul className="grid gap-4 mt-7">
-              {p.features.map((item) => (
-                <li key={item} className="flex gap-2 text-xs text-muted-foreground">
-                  <Check className="w-4 h-4 text-primary shrink-0" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
+        {plans.map((p) => {
+          const monthly = Number(p.monthly_price_bdt);
+          const annual = Number(p.yearly_price_bdt);
+          const featured = p.slug === "growth";
+          return (
+            <article key={p.id} className={`pricing-card ${featured ? "featured" : ""}`}>
+              {featured && <span className="popular-tag">MOST POPULAR</span>}
+              <h3 className="font-bold text-xl">{p.name}</h3>
+              <p className="text-xs text-muted-foreground mt-3">{p.description}</p>
+              <div className="price">
+                {bdt(yearly ? monthlyEquivalent(annual) : monthly)}
+                <small> / month</small>
+              </div>
+              <p className="text-xs text-muted-foreground mb-5">
+                {yearly ? `${bdt(annual)} billed annually` : "Billed monthly"} · BDT
+              </p>
+              <Button asChild variant={featured ? "default" : "outline"} className="w-full">
+                <Link to="/signup">
+                  Choose {p.name}
+                  <ArrowRight />
+                </Link>
+              </Button>
+              <ul className="grid gap-4 mt-7">
+                {p.features.map((item) => (
+                  <li key={item} className="flex gap-2 text-xs text-muted-foreground">
+                    <Check className="w-4 h-4 text-primary shrink-0" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          );
+        })}
       </div>
       <p className="text-center text-xs text-muted-foreground mt-8">
         Manual bKash/Nagad payments are reviewed by Chefox AI before your package is activated.
