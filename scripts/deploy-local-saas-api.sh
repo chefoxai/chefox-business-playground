@@ -25,7 +25,15 @@ ENV_FILE="$(realpath "$ENV_FILE")"
 require_running_container() {
   local name="$1"
   if ! docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null | grep -qx true; then
-    echo "ERROR: required existing container '$name' is not running. No containers or volumes were changed." >&2
+    echo "ERROR: required data-service container '$name' is not running. No containers or volumes were changed." >&2
+    exit 1
+  fi
+}
+
+require_existing_container() {
+  local name="$1"
+  if ! docker inspect "$name" >/dev/null 2>&1; then
+    echo "ERROR: expected API container '$name' does not exist. Refusing to create an unverified stack." >&2
     exit 1
   fi
 }
@@ -51,7 +59,9 @@ trap cleanup EXIT
 
 echo "== 1/8: Verify the existing local stack =="
 require_running_container "$PG_CONTAINER"
-require_running_container "$API_CONTAINER"
+# The API may be unhealthy after a failed release. It must exist in the same
+# Compose project, but its health is deliberately not a prerequisite for repair.
+require_existing_container "$API_CONTAINER"
 require_running_container "$N8N_CONTAINER"
 docker volume inspect n8n_data >/dev/null
 PROJECT_NAME="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "$PG_CONTAINER")"
@@ -65,9 +75,8 @@ POSTGRES_ID="$(docker inspect -f '{{.Id}}' "$PG_CONTAINER")"
 N8N_ID="$(docker inspect -f '{{.Id}}' "$N8N_CONTAINER")"
 PROXY_ID="$(docker inspect -f '{{.Id}}' chefox-webhook-proxy 2>/dev/null || true)"
 TUNNEL_ID="$(docker inspect -f '{{.Id}}' chefox-gitos-webhook-tunnel 2>/dev/null || true)"
-curl -fsS http://127.0.0.1:3001/health | grep -q '"status":"ok"'
 docker exec "$PG_CONTAINER" pg_isready >/dev/null
-echo "Existing API, PostgreSQL, n8n and external n8n_data volume are present."
+echo "Existing API container, healthy PostgreSQL, n8n and external n8n_data volume are present."
 
 echo "== 2/8: Fetch the validated SaaS release without touching your working tree =="
 git -C "$ROOT" fetch --quiet origin "+refs/heads/$REMOTE_BRANCH:refs/remotes/origin/$REMOTE_BRANCH"
