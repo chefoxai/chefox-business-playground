@@ -65,6 +65,22 @@ if grep -q 'TEST_SECRET_' <<<"$EXTERNAL_OUTPUT"; then
   exit 1
 fi
 
+# Reject unsupported transfer modes.
+sed -i 's/^PAYMENT_BKASH_MODE=.*/PAYMENT_BKASH_MODE=unsupported/' "$TMP/project/.env"
+if (cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production >/dev/null 2>&1); then
+  echo "Production preflight accepted an unsupported bKash payment mode." >&2
+  exit 1
+fi
+sed -i 's/^PAYMENT_BKASH_MODE=.*/PAYMENT_BKASH_MODE=send_money/' "$TMP/project/.env"
+
+# Reject malformed bKash destination numbers.
+sed -i 's/^PAYMENT_BKASH_NUMBER=.*/PAYMENT_BKASH_NUMBER=123/' "$TMP/project/.env"
+if (cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production >/dev/null 2>&1); then
+  echo "Production preflight accepted an invalid bKash destination number." >&2
+  exit 1
+fi
+sed -i 's/^PAYMENT_BKASH_NUMBER=.*/PAYMENT_BKASH_NUMBER=01712345678/' "$TMP/project/.env"
+
 sed -i '/^CLOUDFLARE_TUNNEL_TOKEN=/d' "$TMP/project/.env"
 if (cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production >/dev/null 2>&1); then
   echo "Production preflight accepted a missing Cloudflare Tunnel token." >&2
