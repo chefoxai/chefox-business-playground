@@ -65,6 +65,14 @@ For a new installation, after confirming that the external `n8n_data` volume exi
 docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel up -d --build
 ```
 
+After a Windows/WSL restart, bring up the complete existing stack with the same overlay and profile so Compose recognizes the webhook proxy and GITOS tunnel as managed services:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.webhook.yml --profile webhook-tunnel up -d
+```
+
+Do not use `--remove-orphans` to silence an orphan warning until you have confirmed which Compose file owns each running service; the proxy and named tunnel are required for the existing GITOS webhook and Chefox API ingress.
+
 For an API-only code update, rebuild only the API service:
 
 ```bash
