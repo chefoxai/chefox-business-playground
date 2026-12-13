@@ -23,7 +23,7 @@ node --input-type=module -e '
   if (value.status !== "ok" || value.database !== "connected") {
     throw new Error("API health response is not healthy");
   }
-  process.stdout.write("API health and PostgreSQL connection are OK.\\n");
+  process.stdout.write("API health and PostgreSQL connection are OK.\n");
 ' "$HEALTH_JSON"
 
 echo "Checking the live subscription catalog"
@@ -38,12 +38,12 @@ node --input-type=module -e '
       throw new Error("Missing or invalid public plan: " + slug);
     }
   }
-  process.stdout.write("Starter, Business and Premium plans are available.\\n");
+  process.stdout.write("Starter, Business and Premium plans are available.\n");
 ' "$PLANS_JSON"
 
 for origin in "https://chefoxai.com" "https://www.chefoxai.com"; do
   echo "Checking credentialed CORS for $origin"
-  HEADERS="$(curl --silent --show-error --location --max-time 15 -D - -o /dev/null -H "Origin: $origin" "$API_URL/api/plans")"
+  HEADERS="$(curl --fail --silent --show-error --location --max-time 15 -D - -o /dev/null -H "Origin: $origin" "$API_URL/api/plans")"
   if ! grep -Eiq "^access-control-allow-origin:[[:space:]]*$origin[[:space:]]*$" <<<"$HEADERS"; then
     echo "ERROR: API did not allow the exact frontend origin $origin." >&2
     exit 1
