@@ -902,7 +902,7 @@ app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: fa
 
 app.get("/api/public/facebook/data-deletion-status/:id", async (req, res) => {
   const code = String(req.query.code || "");
-  if (!/^[0-9a-f]{36}$/i.test(String(req.params.id)) || !/^[0-9a-f]{36}$/.test(code)) return fail(res, 404, "Deletion request not found");
+  if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id)) || !/^[0-9a-f]{36}$/.test(code)) return fail(res, 404, "Deletion request not found");
   try {
     const { rows } = await pool.query(
       "SELECT status,requested_at,completed_at FROM chefox.facebook_data_deletion_requests WHERE id=$1 AND confirmation_code_hash=$2",
