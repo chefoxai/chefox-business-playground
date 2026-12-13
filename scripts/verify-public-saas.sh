@@ -23,7 +23,7 @@ node --input-type=module -e '
   if (value.status !== "ok" || value.database !== "connected") {
     throw new Error("API health response is not healthy");
   }
-  process.stdout.write("API health and PostgreSQL connection are OK.\n");
+  process.stdout.write("API health and PostgreSQL connection are OK.\\n");
 ' "$HEALTH_JSON"
 
 echo "Checking the live subscription catalog"
@@ -31,14 +31,18 @@ PLANS_JSON="$(curl --fail --silent --show-error --location --max-time 15 "$API_U
 node --input-type=module -e '
   const value = JSON.parse(process.argv[1]);
   const plans = Array.isArray(value.plans) ? value.plans : [];
-  const required = ["starter", "business", "premium"];
-  for (const slug of required) {
-    const plan = plans.find((item) => item.slug === slug);
-    if (!plan || Number(plan.monthly_price_bdt) <= 0 || !Array.isArray(plan.features)) {
-      throw new Error("Missing or invalid public plan: " + slug);
+  const required = [
+    { slug: "starter", name: "Starter" },
+    { slug: "growth", name: "Business" },
+    { slug: "scale", name: "Premium" },
+  ];
+  for (const expected of required) {
+    const plan = plans.find((item) => item.slug === expected.slug);
+    if (!plan || plan.name !== expected.name || Number(plan.monthly_price_bdt) <= 0 || !Array.isArray(plan.features)) {
+      throw new Error("Missing or invalid public plan: " + expected.name + " (" + expected.slug + ")");
     }
   }
-  process.stdout.write("Starter, Business and Premium plans are available.\n");
+  process.stdout.write("Starter, Business and Premium plans are available.\\n");
 ' "$PLANS_JSON"
 
 for origin in "https://chefoxai.com" "https://www.chefoxai.com"; do
