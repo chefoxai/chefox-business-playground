@@ -57,9 +57,9 @@ Use a new Meta developer app for Chefox SaaS. Do not reuse or change the existin
 
 ### Additional privacy and deletion gate
 
-- [ ] Implement and test Meta's signed-request Data Deletion Callback for the Chefox app. The public `/data-deletion` page is instructions only; it is not a Meta callback endpoint and must not be entered as one.
-- [ ] Implement an authenticated customer account-deletion workflow that verifies account ownership, revokes/disconnects Page credentials, removes or anonymises tenant data, and records legally required retention. The current Contact-page support request is a manual request intake only; it does not execute deletion.
-- [ ] Test Meta deletion requests against a dedicated test Facebook identity and confirm the response contains the required confirmation code and status URL without deleting another tenant's data.
+- [x] Implement Meta's signed-request Data Deletion Callback at `https://api.chefoxai.com/api/public/facebook/data-deletion`, verify HMAC-SHA256 signatures, map the Facebook Login identity to its Chefox account, erase linked tenant data and return a confirmation code/status URL. CI exercises valid and invalid signatures and linked-account deletion; still register the URL in Meta and run a real test identity after API deployment.
+- [x] Implement self-service account deletion at `POST /api/auth/delete-account`: require the current password, revoke connected Page webhook subscriptions, delete tenant workspace data, anonymise support requests and retain anonymised payment ledger entries. The My Account page now exposes the password-confirmed deletion action. CI verifies wrong-password rejection, deletion and anonymised payment retention. Review retention obligations for the applicable business jurisdiction before launch.
+- [ ] Test Meta deletion requests against a dedicated real test Facebook identity after deploying the API; confirm the response contains the required confirmation code/status URL and that another tenant's data remains untouched.
 
 ## 5. Merchant payments and subscriptions
 
