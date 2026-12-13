@@ -18,6 +18,7 @@ import { Route as HowItWorksRouteImport } from "./routes/how-it-works";
 import { Route as PricingRouteImport } from "./routes/pricing";
 import { Route as PrivacyRouteImport } from "./routes/privacy";
 import { Route as TermsRouteImport } from "./routes/terms";
+import { Route as DataDeletionRouteImport } from "./routes/data-deletion";
 import { Route as DashboardIndexRouteImport } from "./routes/dashboard.index";
 import { Route as DashboardAnalyticsRouteImport } from "./routes/dashboard.analytics";
 import { Route as DashboardCourierRouteImport } from "./routes/dashboard.courier";
@@ -95,6 +96,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: "/terms",
   path: "/terms",
+  getParentRoute: () => StaticRootRoute,
+} as any);
+const DataDeletionRoute = DataDeletionRouteImport.update({
+  id: "/data-deletion",
+  path: "/data-deletion",
   getParentRoute: () => StaticRootRoute,
 } as any);
 
@@ -216,6 +222,7 @@ const staticRouteTree = StaticRootRoute._addFileChildren({
   VerifyEmailRoute,
   SignupRoute,
   TermsRoute,
+  DataDeletionRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
 } as any);
 
