@@ -44,9 +44,9 @@ The existing Cloudflare Tunnel reaches the Nginx webhook proxy. Preserve the cur
 
 Use a new Meta developer app for Chefox SaaS. Do not reuse or change the existing GITOS automation app.
 
-- [ ] Create the Chefox app under the correct business portfolio and configure Facebook Login for the Web.
-- [ ] Add `chefoxai.com` as an App Domain.
-- [ ] Register this exact Valid OAuth Redirect URI: `https://api.chefoxai.com/api/public/facebook/callback`.
+- [x] Create a separate Chefox AI Meta app (operator confirmed creation); confirm it is under the intended business portfolio and configure Facebook Login for the Web.
+- [x] Add `chefoxai.com` as an App Domain (operator-provided Meta settings screenshot/confirmation).
+- [ ] Register this exact Valid OAuth Redirect URI in Meta: `https://api.chefoxai.com/api/public/facebook/callback`.
 - [ ] Set private `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` values in the API environment.
 - [ ] Generate a strong `FACEBOOK_VERIFY_TOKEN` and a separate random 32-byte key encoded as exactly 64 hexadecimal characters for `FACEBOOK_TOKEN_ENCRYPTION_KEY`.
 - [ ] Set the Meta webhook callback URL to `https://api.chefoxai.com/api/public/facebook/webhook` and use the same verify token.
@@ -96,5 +96,8 @@ Then complete a real browser test using separate customer and administrator acco
 - [ ] GITOS's existing webhook, workflow and n8n SQLite data remain unchanged.
 
 ## Launch status
+
+- [x] Added the public `/data-deletion` route, registered it in the GitHub Pages static router, and linked it from the site footer. CI run #833 passed the frontend tests, API checks, Docker build, Pages build and CNAME artifact validation. The new page is in the Draft PR branch; it is not public until the approved Pages deployment is published.
+- [x] Confirmed the separate Chefox AI Meta app has been created by the operator. Meta product setup, OAuth redirect, webhook verification, permissions and review are still pending.
 
 A passing CI run proves the code, disposable PostgreSQL migrations, integration tests, Docker build, Nginx configuration and static Pages artifact build. It does not prove that a real domain, Cloudflare Tunnel, Resend sender, Meta app, merchant account or customer Page is configured. Mark this checklist complete only after those live account tests pass.
