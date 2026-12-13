@@ -122,7 +122,10 @@ async function verifyMetaDataDeletion() {
   const response = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ signed_request: signature + '.' + payload }) });
   const data = await response.json().catch(() => ({}));
   if (response.status !== 200 || !data.confirmation_code || !data.url) throw new Error('Valid Meta data-deletion signed request was rejected: ' + JSON.stringify(data));
-  const status = await fetch(data.url);
+  const statusUrl = new URL(data.url);
+  statusUrl.protocol = 'http:';
+  statusUrl.host = '127.0.0.1:' + apiBasePort;
+  const status = await fetch(statusUrl);
   const statusData = await status.json().catch(() => ({}));
   if (status.status !== 200 || statusData.status !== 'completed') throw new Error('Meta data-deletion status did not complete for the linked customer');
   const deleted = await pool.query('SELECT id FROM chefox.users WHERE id=$1',[linked.user.id]);
