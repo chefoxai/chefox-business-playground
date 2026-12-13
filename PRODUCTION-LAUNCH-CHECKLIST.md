@@ -68,6 +68,8 @@ Use a new Meta developer app for Chefox SaaS. Do not reuse or change the existin
 
 - [ ] Import `automation/n8n/chefox-tenant-messenger.workflow.json` into the private n8n editor.
 - [ ] Configure the workflow's Gemini credentials and the private internal webhook secret to match `N8N_TENANT_WEBHOOK_SECRET`.
+- [ ] Replace `REPLACE_WITH_SUPPORTED_GEMINI_MODEL` in the workflow's Generate Structured AI Reply node with a model ID that is explicitly available to the Chefox Gemini API project and supports `generateContent`. Do not assume a model works merely because it appears in a model list; run one synthetic test request using the same project/key first. Never store the API key in the workflow JSON; keep it only in an encrypted n8n Header Auth credential.
+- [ ] Keep the workflow inactive until the model request, internal API calls, safe fallback, customer confirmation, and Messenger send path all pass with a dedicated test Page.
 - [ ] Confirm the workflow calls only the private API tenant endpoints and does not trust AI-generated user IDs, product prices, stock or delivery fees.
 - [ ] Test with a Chefox test tenant and a dedicated test Facebook Page; verify product replies, multi-turn order collection, explicit customer confirmation and duplicate webhook handling.
 - [ ] Activate the workflow only after all tests pass. Per-customer n8n workflow provisioning is still manual in this MVP.
