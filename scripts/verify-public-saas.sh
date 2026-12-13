@@ -16,6 +16,14 @@ if ! grep -qi "Chefox" <<<"$FRONTEND_HTML"; then
   exit 1
 fi
 
+# The www hostname is configured as an alias and must also serve the HTTPS site.
+echo "Checking public www frontend: https://www.chefoxai.com"
+WWW_HTML="$(curl --fail --silent --show-error --location --max-time 20 https://www.chefoxai.com/)"
+if ! grep -qi "Chefox" <<<"$WWW_HTML"; then
+  echo "ERROR: www frontend did not serve the expected Chefox content over HTTPS." >&2
+  exit 1
+fi
+
 echo "Checking public API health: $API_URL/health"
 HEALTH_JSON="$(curl --fail --silent --show-error --location --max-time 15 "$API_URL/health")"
 node --input-type=module -e '
@@ -59,4 +67,4 @@ for origin in "https://chefoxai.com" "https://www.chefoxai.com"; do
 done
 
 echo
-echo "SUCCESS: public frontend, API, PostgreSQL health, plan catalog and both frontend CORS origins passed."
+echo "SUCCESS: apex and www frontends, API HTTPS/health, PostgreSQL health, plan catalog and both frontend CORS origins passed."
