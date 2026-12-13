@@ -63,8 +63,8 @@ Use a new Meta developer app for Chefox SaaS. Do not reuse or change the existin
 
 ## 5. Merchant payments and subscriptions
 
-- [ ] Configure at least one real merchant destination: `PAYMENT_BKASH_NUMBER` and/or `PAYMENT_NAGAD_NUMBER`.
-- [ ] Verify the merchant numbers and payment instructions before customers send money.
+- [ ] Configure at least one verified payment destination: `PAYMENT_BKASH_NUMBER` and/or `PAYMENT_NAGAD_NUMBER`. For bKash, set `PAYMENT_BKASH_MODE=merchant` for Merchant/PRA destinations; use `send_money` only after bKash confirms the account is eligible for business collections.
+- [ ] Verify the account type, destination number and transfer instructions with the payment provider before customers send money. A regular personal Send Money transfer is not the same as a merchant payment; bKash identifies Personal Retail Account as its small-business collection option.
 - [ ] Create the first Chefox operator account through normal signup and email verification.
 - [ ] Promote only that exact account to the `admin` role using the SQL procedure in [backend/ADMIN-BOOTSTRAP.md](backend/ADMIN-BOOTSTRAP.md).
 - [ ] Test a customer payment submission, duplicate transaction rejection, admin approval, renewal and expiry.
