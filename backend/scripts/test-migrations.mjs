@@ -12,6 +12,7 @@ const apiSecondPort = apiBasePort + 1;
 const backendDir = new URL('..', import.meta.url);
 const children = new Set();
 let fakeN8nRequests = 0;
+let failResendRequests = false;
 const fakeN8n = createServer((request,response) => {
   request.resume();
   if (request.method === 'POST' && request.url === '/webhook/tenant-test') {
@@ -28,6 +29,11 @@ const fakeResend = createServer(async (request,response) => {
   let body = '';
   for await (const chunk of request) body += chunk;
   if (request.method === 'POST' && request.url === '/emails' && request.headers.authorization === 'Bearer ci-only-resend-key') {
+    if (failResendRequests) {
+      response.writeHead(503, { 'Content-Type': 'application/json' });
+      response.end('{"error":"temporary provider failure"}');
+      return;
+    }
     sentEmails.push(JSON.parse(body));
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end('{"id":"email-ci"}');
@@ -188,6 +194,34 @@ async function createVerifiedAccount(account) {
   if (!rows[0]) throw new Error('Verified customer record was not found');
   if (!rows[0].terms_accepted_at || rows[0].terms_version !== '2026-12-12') throw new Error('Customer Terms acceptance was not recorded with the current version');
   return { response: { status: 201, headers: login.response.headers }, data: { user: rows[0] } };
+}
+
+async function verifySignupRollsBackOnEmailFailure() {
+  const unique = randomUUID().replaceAll('-', '').slice(0, 10);
+  const email = `email-failure-${unique}@example.test`;
+  failResendRequests = true;
+  let attempt;
+  try {
+    attempt = await apiRequest('/api/auth/signup', {
+      method: 'POST',
+      body: {
+        fullName: 'Email Provider Failure',
+        username: `email_failure_${unique}`,
+        email,
+        password: 'ci-test-password-123',
+        termsAccepted: true,
+      },
+    });
+  } finally {
+    failResendRequests = false;
+  }
+  if (attempt.response.status !== 503) {
+    throw new Error('Signup did not fail safely when the email provider rejected delivery');
+  }
+  const stored = await pool.query('SELECT id FROM chefox.users WHERE email=$1', [email]);
+  if (stored.rows.length !== 0) {
+    throw new Error('Signup left an unverified customer account after email delivery failed');
+  }
 }
 
 async function verifySignupRequiresEmailDelivery() {
@@ -790,6 +824,7 @@ try {
   const unconfiguredPaymentApi = startApi(apiSecondPort, { PAYMENT_NAGAD_NUMBER: '', RESEND_API_KEY: '', EMAIL_FROM: '' });
   await waitForHealth(unconfiguredPaymentApi, apiSecondPort, 'unconfigured-payment-and-email');
   await verifySignupRequiresEmailDelivery();
+  await verifySignupRollsBackOnEmailFailure();
   await verifyCustomerWorkflows();
   await verifyMetaWebhook();
   await stopApi(unconfiguredPaymentApi);
