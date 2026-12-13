@@ -336,23 +336,23 @@ app.post("/api/auth/signup",
     );
     const verifyUrl = new URL("/verify-email", frontendUrl);
     verifyUrl.searchParams.set("token", verificationToken);
-    let emailSent = false;
     try {
       await sendTransactionalEmail(
         user.email,
         "Verify your Chefox AI email",
         "<p>Hello " + String(user.full_name).replace(/[&<>\"]/g, "") + ",</p><p>Verify your email address to activate your Chefox AI account. This link expires in 24 hours and can only be used once.</p><p><a href=\"" + verifyUrl.toString() + "\">Verify email address</a></p><p>If you did not create this account, you can ignore this email.</p>",
       );
-      emailSent = true;
     } catch (emailError) {
       console.error("Signup verification email failed:", emailError.message);
+      // Do not strand an unverified account when the provider rejects or
+      // cannot confirm delivery. The customer can safely retry signup.
+      await pool.query("DELETE FROM chefox.users WHERE id=$1 AND email_verified_at IS NULL", [user.id]);
+      return fail(res, 503, "We could not send your verification email. Your account was not created; please try again shortly.");
     }
     res.status(201).json({
       verificationRequired: true,
       email: user.email,
-      message: emailSent
-        ? "Your account was created. Check your email to verify it before logging in."
-        : "Your account was created, but the verification email could not be sent. Use the resend verification option after email delivery is configured.",
+      message: "Your account was created. Check your email to verify it before logging in.",
     });
   } catch (error) {
     if (error.code === "23505") return fail(res, 409, "That username or email is already registered");
