@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { randomUUID, createHmac, createHash } from 'node:crypto';
+import { randomUUID, randomBytes, scryptSync, createHmac, createHash } from 'node:crypto';
 import pg from 'pg';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -97,11 +97,26 @@ async function verifyMetaWebhook() {
   if (invalidResponse.status !== 401) throw new Error("Invalid Meta webhook signature was accepted");
 }
 
+async function seedVerifiedCustomer(label) {
+  const unique = randomUUID().replaceAll('-', '').slice(0, 10);
+  const password = 'ci-seeded-password-123';
+  const salt = randomBytes(16).toString('hex');
+  const passwordHash = salt + ':' + scryptSync(password,salt,64).toString('hex');
+  const email = label + '-' + unique + '@example.test';
+  const { rows } = await pool.query("INSERT INTO chefox.users(full_name,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version) VALUES($1,$2,$3,$4,now(),now(),'2026-12-12') RETURNING id,email,role,session_version",[label,'seed_' + unique,email,passwordHash]);
+  const now = Math.floor(Date.now()/1000);
+  const header = Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({sub:rows[0].id,email:rows[0].email,role:rows[0].role,sv:rows[0].session_version,iat:now,exp:now+3600})).toString('base64url');
+  const input = header + '.' + payload;
+  const token = input + '.' + createHmac('sha256',process.env.JWT_SECRET).update(input).digest('base64url');
+  return { user: rows[0], password, cookie: 'chefox_session=' + token };
+}
+
 async function verifyMetaDataDeletion() {
   const unique = randomUUID().replaceAll('-', '').slice(0, 10);
-  const linked = await createVerifiedAccount({ fullName: 'CI Meta Deletion Customer', username: 'metadel_' + unique, email: 'meta-delete-' + unique + '@example.test', password: 'ci-delete-password-123' });
+  const linked = await seedVerifiedCustomer('meta-delete');
   const facebookUserId = '987654321012345';
-  await pool.query('INSERT INTO chefox.facebook_identities(user_id,facebook_user_id) VALUES($1,$2)',[linked.data.user.id,facebookUserId]);
+  await pool.query('INSERT INTO chefox.facebook_identities(user_id,facebook_user_id) VALUES($1,$2)',[linked.user.id,facebookUserId]);
   const payload = Buffer.from(JSON.stringify({ algorithm: 'HMAC-SHA256', user_id: facebookUserId })).toString('base64url');
   const signature = createHmac('sha256', 'ci-test-meta-app-secret').update(payload).digest('base64url');
   const response = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ signed_request: signature + '.' + payload }) });
@@ -110,7 +125,7 @@ async function verifyMetaDataDeletion() {
   const status = await fetch(data.url);
   const statusData = await status.json().catch(() => ({}));
   if (status.status !== 200 || statusData.status !== 'completed') throw new Error('Meta data-deletion status did not complete for the linked customer');
-  const deleted = await pool.query('SELECT id FROM chefox.users WHERE id=$1',[linked.data.user.id]);
+  const deleted = await pool.query('SELECT id FROM chefox.users WHERE id=$1',[linked.user.id]);
   if (deleted.rows.length) throw new Error('Meta signed data-deletion did not erase the linked Chefox customer account');
   const invalid = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ signed_request: 'invalid.' + payload }) });
   if (invalid.status !== 401) throw new Error('Invalid Meta data-deletion signature was accepted');
@@ -814,20 +829,15 @@ async function verifyCustomerWorkflows() {
   if (logout.response.status !== 200) throw new Error('Secure logout failed');
   const revokedByLogout = await apiRequest('/api/auth/me', { cookie: newCookie });
   if (revokedByLogout.response.status !== 401) throw new Error('Logout did not revoke the session');
-  const deletionSignup = await createVerifiedAccount({
-    fullName: 'CI Deletion Customer',
-    username: 'delete_' + unique,
-    email: 'delete-' + unique + '@example.test',
-    password: 'ci-delete-password-123',
-  });
-  const deletionCookie = deletionSignup.response.headers.get('set-cookie')?.split(';',1)[0];
+  const deletionSignup = await seedVerifiedCustomer('delete-account');
+  const deletionCookie = deletionSignup.cookie;
   const ledgerPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1");
-  await pool.query("INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'pending_review')",[deletionSignup.data.user.id,ledgerPlan.rows[0].id,'CI-DELETE-'+unique]);
+  await pool.query("INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'pending_review')",[deletionSignup.user.id,ledgerPlan.rows[0].id,'CI-DELETE-'+unique]);
   const wrongDelete = await apiRequest('/api/auth/delete-account',{method:'POST',cookie:deletionCookie,body:{password:'incorrect-password'}});
   if (wrongDelete.response.status !== 401) throw new Error('Account deletion accepted an incorrect password');
-  const deleteAccount = await apiRequest('/api/auth/delete-account',{method:'POST',cookie:deletionCookie,body:{password:'ci-delete-password-123'}});
+  const deleteAccount = await apiRequest('/api/auth/delete-account',{method:'POST',cookie:deletionCookie,body:{password:deletionSignup.password}});
   if (deleteAccount.response.status !== 200) throw new Error('Confirmed customer account deletion failed: '+JSON.stringify(deleteAccount.data));
-  const deletedAccount = await pool.query('SELECT id FROM chefox.users WHERE email=$1',['delete-' + unique + '@example.test']);
+  const deletedAccount = await pool.query('SELECT id FROM chefox.users WHERE email=$1',[deletionSignup.user.email]);
   if (deletedAccount.rows.length !== 0) throw new Error('Customer account record remained after confirmed deletion');
   const retainedLedger = await pool.query("SELECT user_id,sender_number,transaction_id FROM chefox.subscriptions WHERE transaction_id='deleted-'||id::text AND sender_number='[deleted]'");
   if (retainedLedger.rows.length !== 1 || retainedLedger.rows[0].user_id !== null) throw new Error('Account deletion did not preserve an anonymized payment ledger entry');
