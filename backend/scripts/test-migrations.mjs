@@ -237,7 +237,7 @@ async function verifySignupRequiresEmailDelivery() {
     port: apiSecondPort,
     body: {
       fullName: 'Email Disabled',
-      username: `email_disabled_${unique}`,
+      username: `emoff_${unique}`,
       email,
       password: 'ci-test-password-123',
       termsAccepted: true,
