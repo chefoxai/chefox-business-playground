@@ -87,6 +87,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <Link to="/contact" className="nav-link">Contact</Link>
             <Link to="/privacy" className="nav-link">Privacy</Link>
             <Link to="/terms" className="nav-link">Terms</Link>
+            <Link to="/data-deletion" className="nav-link">Data deletion</Link>
             <Link to="/dashboard" className="nav-link">Explore demo ↗</Link>
           </div>
         </div>
