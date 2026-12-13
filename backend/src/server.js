@@ -832,7 +832,7 @@ app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: fa
     payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
   } catch { return fail(res, 400, "Invalid signed request"); }
   const expectedSignature = createHmac("sha256", facebookAppSecret).update(parts[1]).digest();
-  if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(suppliedSignature, expectedSignature) || !payload?.user_id || !/^\\d{1,40}$/.test(String(payload.user_id))) {
+  if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(suppliedSignature, expectedSignature) || !payload?.user_id || !/^\d{1,40}$/.test(String(payload.user_id))) {
     return fail(res, 401, "Invalid signed request");
   }
   try {
@@ -845,6 +845,40 @@ app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: fa
       "INSERT INTO chefox.facebook_data_deletion_requests(id,user_id,facebook_user_id,confirmation_code_hash,status) VALUES($1,$2,$3,$4,'pending')",
       [requestId,userId,facebookUserId,hashOpaqueToken(confirmationCode)],
     );
+    if (userId) {
+      // A valid Meta signed request authorizes erasure of the linked Chefox account.
+      // Revoke Page webhooks best-effort, then erase local credentials and tenant data.
+      const { rows: pages } = await pool.query(
+        "SELECT p.page_id,s.access_token_ciphertext,s.access_token_iv,s.access_token_auth_tag FROM chefox.facebook_pages p LEFT JOIN chefox.facebook_page_secrets s ON s.page_id=p.id WHERE p.user_id=$1",
+        [userId],
+      );
+      for (const page of pages) {
+        if (!page.access_token_ciphertext) continue;
+        try {
+          const accessToken = decryptFacebookToken(page);
+          const url = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + page.page_id + "/subscribed_apps");
+          url.searchParams.set("access_token",accessToken);
+          const proof = facebookAppSecretProof(accessToken);
+          if (proof) url.searchParams.set("appsecret_proof",proof);
+          await fetch(url,{method:"DELETE",signal:AbortSignal.timeout(5000)});
+        } catch (error) {
+          console.error("Meta Page unsubscribe during data deletion failed:",error.message);
+        }
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("UPDATE chefox.support_requests SET user_id=NULL,name='Deleted account',email='deleted-'||id||'@privacy.invalid',message='[Account deleted at Meta data-deletion request]',admin_note=COALESCE(admin_note,'') WHERE user_id=$1",[userId]);
+        await client.query("DELETE FROM chefox.users WHERE id=$1",[userId]);
+        await client.query("UPDATE chefox.facebook_data_deletion_requests SET status='completed',completed_at=now() WHERE id=$1",[requestId]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
     const apiOrigin = new URL(facebookRedirectUri).origin;
     res.status(200).json({
       url: apiOrigin + "/api/public/facebook/data-deletion-status/" + requestId + "?code=" + encodeURIComponent(confirmationCode),
