@@ -40,7 +40,7 @@ The GitHub Actions workflow also starts a disposable PostgreSQL service and test
 
 ## Local Docker deployment
 
-See [LOCAL-DOCKER-SETUP.md](LOCAL-DOCKER-SETUP.md) for the existing WSL/Docker architecture, external SQLite volume safety, backup script and named Cloudflare Tunnel. See [META-APP-SETUP.md](META-APP-SETUP.md) for the separate Meta app, permissions, review and end-to-end test checklist.
+See [LOCAL-DOCKER-SETUP.md](LOCAL-DOCKER-SETUP.md) for the existing WSL/Docker architecture, external SQLite volume safety, backup script and named Cloudflare Tunnel. See [PRODUCTION-LAUNCH-CHECKLIST.md](PRODUCTION-LAUNCH-CHECKLIST.md) for the complete domain, Cloudflare, Resend, Meta, payments, n8n and live smoke-test sequence. See [META-APP-SETUP.md](META-APP-SETUP.md) for the separate Meta app, permissions, review and end-to-end test checklist.
 
 Before deployment, run `bash scripts/preflight-local-stack.sh` for a non-destructive local check, or add `--production` for a strict launch-readiness check. The script validates private environment configuration, Docker Compose and the existing `n8n_data` volume without changing them.
 
