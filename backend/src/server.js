@@ -726,7 +726,11 @@ app.get("/api/public/facebook/callback", async (req, res) => {
     const longToken = await facebookGraphGet("oauth/access_token", { grant_type: "fb_exchange_token", client_id: facebookAppId, client_secret: facebookAppSecret, fb_exchange_token: shortToken.access_token });
     const facebookIdentity = await facebookGraphGet("me", { fields: "id", access_token: longToken.access_token });
     if (!facebookIdentity.id) return finish("connection_failed");
-    await pool.query("INSERT INTO chefox.facebook_identities(user_id,facebook_user_id) VALUES($1,$2) ON CONFLICT(facebook_user_id) DO UPDATE SET user_id=EXCLUDED.user_id,updated_at=now()", [userId,String(facebookIdentity.id)]);
+    const { rows: identityInsert } = await pool.query("INSERT INTO chefox.facebook_identities(user_id,facebook_user_id) VALUES($1,$2) ON CONFLICT(facebook_user_id) DO NOTHING RETURNING user_id", [userId,String(facebookIdentity.id)]);
+    const { rows: identityOwner } = identityInsert[0]
+      ? { rows: identityInsert }
+      : await pool.query("SELECT user_id FROM chefox.facebook_identities WHERE facebook_user_id=$1", [String(facebookIdentity.id)]);
+    if (!identityOwner[0] || identityOwner[0].user_id !== userId) return finish("identity_already_linked");
     const pageResponse = await facebookGraphGet("me/accounts", { fields: "id,name,access_token,link", limit: 100, access_token: longToken.access_token });
     const pages = Array.isArray(pageResponse.data) ? pageResponse.data : [];
     if (!pages.length) return finish("no_pages");
@@ -822,7 +826,7 @@ app.get("/api/public/facebook/callback", async (req, res) => {
 
 // Meta Data Deletion Callback. Meta sends signed_request as an application/x-www-form-urlencoded field.
 app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: false, limit: "8kb" }), async (req, res) => {
-  if (!facebookAppSecret) return fail(res, 503, "Data deletion verification is not configured");
+  if (!facebookAppSecret || !facebookRedirectUri) return fail(res, 503, "Data deletion verification is not configured");
   const signedRequest = String(req.body?.signed_request || "");
   const parts = signedRequest.split(".");
   if (parts.length !== 2 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) return fail(res, 400, "Invalid signed request");
@@ -878,6 +882,9 @@ app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: fa
       } finally {
         client.release();
       }
+    }
+    if (!userId) {
+      await pool.query("UPDATE chefox.facebook_data_deletion_requests SET status='completed',completed_at=now() WHERE id=$1",[requestId]);
     }
     const apiOrigin = new URL(facebookRedirectUri).origin;
     res.status(200).json({
