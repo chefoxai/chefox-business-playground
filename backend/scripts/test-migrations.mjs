@@ -118,7 +118,7 @@ async function verifyMetaDataDeletion() {
 async function verifySchema(label) {
   const migrations = await pool.query('SELECT version FROM chefox.schema_migrations ORDER BY version');
   const plans = await pool.query('SELECT slug FROM chefox.plans ORDER BY slug');
-  if (migrations.rows.length !== 21 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger' || migrations.rows[10].version !== '011_messenger_order_idempotency' || migrations.rows[11].version !== '012_store_delivery_settings' || migrations.rows[12].version !== '013_facebook_page_global_ownership' || migrations.rows[13].version !== '014_reject_legacy_plaintext_page_tokens' || migrations.rows[14].version !== '015_support_requests' || migrations.rows[15].version !== '016_password_reset_sessions' || migrations.rows[16].version !== '017_email_verification' || migrations.rows[17].version !== '018_terms_acceptance' || migrations.rows[18].version !== '019_align_plan_features_with_mvp' || migrations.rows[19].version !== '020_bind_facebook_oauth_state_to_session' || migrations.rows[20].version !== '021_facebook_data_deletion') {
+  if (migrations.rows.length !== 22 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger' || migrations.rows[10].version !== '011_messenger_order_idempotency' || migrations.rows[11].version !== '012_store_delivery_settings' || migrations.rows[12].version !== '013_facebook_page_global_ownership' || migrations.rows[13].version !== '014_reject_legacy_plaintext_page_tokens' || migrations.rows[14].version !== '015_support_requests' || migrations.rows[15].version !== '016_password_reset_sessions' || migrations.rows[16].version !== '017_email_verification' || migrations.rows[17].version !== '018_terms_acceptance' || migrations.rows[18].version !== '019_align_plan_features_with_mvp' || migrations.rows[19].version !== '020_bind_facebook_oauth_state_to_session' || migrations.rows[20].version !== '021_facebook_data_deletion' || migrations.rows[21].version !== '022_anonymize_subscription_records_on_deletion') {
     throw new Error(`${label}: migration ledger is missing or contains unexpected versions`);
   }
   if (plans.rows.length !== 3) throw new Error(`${label}: expected exactly three seeded plans`);
@@ -821,12 +821,16 @@ async function verifyCustomerWorkflows() {
     password: 'ci-delete-password-123',
   });
   const deletionCookie = deletionSignup.response.headers.get('set-cookie')?.split(';',1)[0];
+  const ledgerPlan = await pool.query("SELECT id FROM chefox.plans WHERE slug='starter' LIMIT 1");
+  await pool.query("INSERT INTO chefox.subscriptions(user_id,plan_id,billing_cycle,amount_bdt,payment_method,sender_number,transaction_id,status) VALUES($1,$2,'monthly',499,'bkash','01712345678',$3,'pending_review')",[deletionSignup.data.user.id,ledgerPlan.rows[0].id,'CI-DELETE-'+unique]);
   const wrongDelete = await apiRequest('/api/auth/delete-account',{method:'POST',cookie:deletionCookie,body:{password:'incorrect-password'}});
   if (wrongDelete.response.status !== 401) throw new Error('Account deletion accepted an incorrect password');
   const deleteAccount = await apiRequest('/api/auth/delete-account',{method:'POST',cookie:deletionCookie,body:{password:'ci-delete-password-123'}});
   if (deleteAccount.response.status !== 200) throw new Error('Confirmed customer account deletion failed: '+JSON.stringify(deleteAccount.data));
   const deletedAccount = await pool.query('SELECT id FROM chefox.users WHERE email=$1',['delete-' + unique + '@example.test']);
   if (deletedAccount.rows.length !== 0) throw new Error('Customer account record remained after confirmed deletion');
+  const retainedLedger = await pool.query("SELECT user_id,sender_number,transaction_id FROM chefox.subscriptions WHERE transaction_id='deleted-'||id::text AND sender_number='[deleted]'");
+  if (retainedLedger.rows.length !== 1 || retainedLedger.rows[0].user_id !== null) throw new Error('Account deletion did not preserve an anonymized payment ledger entry');
 }
 
 async function stopApi(child) {
