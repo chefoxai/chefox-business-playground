@@ -836,7 +836,7 @@ app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: fa
     payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
   } catch { return fail(res, 400, "Invalid signed request"); }
   const expectedSignature = createHmac("sha256", facebookAppSecret).update(parts[1]).digest();
-  if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(suppliedSignature, expectedSignature) || !payload?.user_id || !/^\d{1,40}$/.test(String(payload.user_id))) {
+  if (payload?.algorithm !== "HMAC-SHA256" || suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(suppliedSignature, expectedSignature) || !payload?.user_id || !/^\d{1,40}$/.test(String(payload.user_id))) {
     return fail(res, 401, "Invalid signed request");
   }
   try {
