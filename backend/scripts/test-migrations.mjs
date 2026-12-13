@@ -98,25 +98,23 @@ async function verifyMetaWebhook() {
 }
 
 async function verifyMetaDataDeletion() {
-  const payload = Buffer.from(JSON.stringify({ user_id: '987654321012345' })).toString('base64url');
+  const unique = randomUUID().replaceAll('-', '').slice(0, 10);
+  const linked = await createVerifiedAccount({ fullName: 'CI Meta Deletion Customer', username: 'metadel_' + unique, email: 'meta-delete-' + unique + '@example.test', password: 'ci-delete-password-123' });
+  const facebookUserId = '987654321012345';
+  await pool.query('INSERT INTO chefox.facebook_identities(user_id,facebook_user_id) VALUES($1,$2)',[linked.data.user.id,facebookUserId]);
+  const payload = Buffer.from(JSON.stringify({ user_id: facebookUserId })).toString('base64url');
   const signature = createHmac('sha256', 'ci-test-meta-app-secret').update(payload).digest('base64url');
-  const signedRequest = signature + '.' + payload;
-  const response = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ signed_request: signedRequest }),
-  });
+  const response = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ signed_request: signature + '.' + payload }) });
   const data = await response.json().catch(() => ({}));
   if (response.status !== 200 || !data.confirmation_code || !data.url) throw new Error('Valid Meta data-deletion signed request was rejected: ' + JSON.stringify(data));
   const status = await fetch(data.url);
   const statusData = await status.json().catch(() => ({}));
-  if (status.status !== 200 || statusData.status !== 'completed') throw new Error('Meta data-deletion status did not complete for an unlinked Facebook identity');
-  const invalid = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ signed_request: 'invalid.' + payload }),
-  });
+  if (status.status !== 200 || statusData.status !== 'completed') throw new Error('Meta data-deletion status did not complete for the linked customer');
+  const deleted = await pool.query('SELECT id FROM chefox.users WHERE id=$1',[linked.data.user.id]);
+  if (deleted.rows.length) throw new Error('Meta signed data-deletion did not erase the linked Chefox customer account');
+  const invalid = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ signed_request: 'invalid.' + payload }) });
   if (invalid.status !== 401) throw new Error('Invalid Meta data-deletion signature was accepted');
 }
-
 async function verifySchema(label) {
   const migrations = await pool.query('SELECT version FROM chefox.schema_migrations ORDER BY version');
   const plans = await pool.query('SELECT slug FROM chefox.plans ORDER BY slug');
