@@ -477,6 +477,7 @@ app.post("/api/auth/delete-account", auth, authRateLimit(() => "delete-account",
     }
     await client.query("BEGIN");
     await client.query("UPDATE chefox.support_requests SET user_id=NULL,name='Deleted account',email='deleted-'||id||'@privacy.invalid',message='[Account deleted]',admin_note=COALESCE(admin_note,'') WHERE user_id=$1",[req.user.sub]);
+    await client.query("UPDATE chefox.subscriptions SET user_id=NULL,sender_number='[deleted]',transaction_id='deleted-'||id::text WHERE user_id=$1",[req.user.sub]);
     await client.query("DELETE FROM chefox.users WHERE id=$1",[req.user.sub]);
     await client.query("COMMIT");
     clearSessionCookie(res);
@@ -873,6 +874,8 @@ app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: fa
       try {
         await client.query("BEGIN");
         await client.query("UPDATE chefox.support_requests SET user_id=NULL,name='Deleted account',email='deleted-'||id||'@privacy.invalid',message='[Account deleted at Meta data-deletion request]',admin_note=COALESCE(admin_note,'') WHERE user_id=$1",[userId]);
+        await client.query("UPDATE chefox.subscriptions SET user_id=NULL,sender_number='[deleted]',transaction_id='deleted-'||id::text WHERE user_id=$1",[userId]);
+        await client.query("UPDATE chefox.facebook_data_deletion_requests SET facebook_user_id=encode(digest(facebook_user_id,'sha256'),'hex') WHERE id=$1",[requestId]);
         await client.query("DELETE FROM chefox.users WHERE id=$1",[userId]);
         await client.query("UPDATE chefox.facebook_data_deletion_requests SET status='completed',completed_at=now() WHERE id=$1",[requestId]);
         await client.query("COMMIT");
