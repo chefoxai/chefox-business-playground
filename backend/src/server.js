@@ -32,6 +32,10 @@ const paymentNumbers = {
   bkash: String(process.env.PAYMENT_BKASH_NUMBER || "").trim(),
   nagad: String(process.env.PAYMENT_NAGAD_NUMBER || "").trim(),
 };
+const paymentModes = {
+  bkash: process.env.PAYMENT_BKASH_MODE === "send_money" ? "send_money" : "merchant",
+  nagad: "merchant",
+};
 const frontendUrl = (process.env.FRONTEND_URL || "https://chefoxai.com").replace(/\/$/, "");
 const termsVersion = process.env.TERMS_VERSION || "2026-12-12";
 
@@ -578,7 +582,7 @@ app.get("/api/account/overview", auth, async (req, res) => {
       pool.query("SELECT id,slug,name,monthly_price_bdt,yearly_price_bdt,max_pages,max_products,monthly_ai_messages FROM chefox.plans WHERE active=true ORDER BY monthly_price_bdt"),
       pool.query("SELECT (SELECT count(*)::int FROM chefox.products WHERE user_id=$1 AND active=true) AS products,(SELECT count(*)::int FROM chefox.facebook_pages WHERE user_id=$1) AS pages,(SELECT count(*)::int FROM chefox.ai_usage_events WHERE user_id=$1 AND counted_at>=date_trunc('month',now())) AS monthly_ai_messages", [userId]),
     ]);
-    res.json({ profile: profile.rows[0], subscriptions: subscriptions.rows, pages: pages.rows, plans: plans.rows, usage: usage.rows[0], paymentNumbers, isAdmin: req.user.role === "admin" });
+    res.json({ profile: profile.rows[0], subscriptions: subscriptions.rows, pages: pages.rows, plans: plans.rows, usage: usage.rows[0], paymentNumbers, paymentModes, isAdmin: req.user.role === "admin" });
   } catch (error) { console.error(error); fail(res, 500, "Could not load account overview"); }
 });
 

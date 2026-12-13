@@ -33,6 +33,7 @@ RESEND_API_KEY=re_test_secret_resend_123456789
 EMAIL_FROM="Chefox AI <no-reply@chefoxai.com>"
 CLOUDFLARE_TUNNEL_TOKEN=TEST_SECRET_CLOUDFLARE_TUNNEL_TOKEN_123456789
 PAYMENT_BKASH_NUMBER=01712345678
+PAYMENT_BKASH_MODE=send_money
 PAYMENT_NAGAD_NUMBER=01812345678
 N8N_TENANT_WEBHOOK_URL=http://n8n:5678/webhook/chefox-tenant-messenger
 ENV
@@ -51,6 +52,10 @@ if grep -q 'TEST_SECRET_' <<<"$PRODUCTION_OUTPUT"; then
   echo "Preflight leaked a secret value in production mode." >&2
   exit 1
 fi
+if ! grep -q "bKash Send Money mode is enabled" <<<"$PRODUCTION_OUTPUT"; then
+  echo "Production preflight did not identify the configured Send Money mode." >&2
+  exit 1
+fi
 
 # The production worktree can read the original private env file without copying secrets.
 cp "$TMP/project/.env" "$TMP/external.env"
@@ -59,6 +64,22 @@ if grep -q 'TEST_SECRET_' <<<"$EXTERNAL_OUTPUT"; then
   echo "Preflight leaked a secret from the external environment file." >&2
   exit 1
 fi
+
+# Reject unsupported transfer modes.
+sed -i 's/^PAYMENT_BKASH_MODE=.*/PAYMENT_BKASH_MODE=unsupported/' "$TMP/project/.env"
+if (cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production >/dev/null 2>&1); then
+  echo "Production preflight accepted an unsupported bKash payment mode." >&2
+  exit 1
+fi
+sed -i 's/^PAYMENT_BKASH_MODE=.*/PAYMENT_BKASH_MODE=send_money/' "$TMP/project/.env"
+
+# Reject malformed bKash destination numbers.
+sed -i 's/^PAYMENT_BKASH_NUMBER=.*/PAYMENT_BKASH_NUMBER=123/' "$TMP/project/.env"
+if (cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production >/dev/null 2>&1); then
+  echo "Production preflight accepted an invalid bKash destination number." >&2
+  exit 1
+fi
+sed -i 's/^PAYMENT_BKASH_NUMBER=.*/PAYMENT_BKASH_NUMBER=01712345678/' "$TMP/project/.env"
 
 sed -i '/^CLOUDFLARE_TUNNEL_TOKEN=/d' "$TMP/project/.env"
 if (cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production >/dev/null 2>&1); then

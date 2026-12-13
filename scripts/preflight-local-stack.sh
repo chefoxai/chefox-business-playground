@@ -97,9 +97,17 @@ if production:
         errors.append("CORS_ORIGINS must contain only the apex and www production frontend origins.")
     payment_values = {values.get("PAYMENT_BKASH_NUMBER", "").strip(), values.get("PAYMENT_NAGAD_NUMBER", "").strip()}
     if payment_values.intersection({"01700000000", "01800000000"}):
-        errors.append("Replace the sample CI payment numbers with your real merchant payment destinations.")
+        errors.append("Replace the sample CI payment numbers with your real payment destinations.")
+    bkash_mode = values.get("PAYMENT_BKASH_MODE", "merchant").strip().lower() or "merchant"
+    if bkash_mode not in {"merchant", "send_money"}:
+        errors.append("PAYMENT_BKASH_MODE must be either merchant or send_money.")
+    bkash_number = values.get("PAYMENT_BKASH_NUMBER", "").strip()
+    if bkash_number and not re.fullmatch(r"01[3-9][0-9]{8}", bkash_number):
+        errors.append("PAYMENT_BKASH_NUMBER must be a valid Bangladesh mobile number.")
     if not (usable("PAYMENT_BKASH_NUMBER") or usable("PAYMENT_NAGAD_NUMBER")):
-        errors.append("Configure at least one real merchant payment destination before accepting subscriptions.")
+        errors.append("Configure at least one real bKash or Nagad payment destination before accepting subscriptions.")
+    if bkash_mode == "send_money" and usable("PAYMENT_BKASH_NUMBER"):
+        warnings.append("bKash Send Money mode is enabled. Confirm with bKash that this account type may be used for business collections; a Personal Retail Account is the official small-business option.")
 else:
     for key in ("FACEBOOK_APP_ID", "FACEBOOK_APP_SECRET", "RESEND_API_KEY", "CLOUDFLARE_TUNNEL_TOKEN"):
         if not usable(key):
