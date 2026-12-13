@@ -102,7 +102,7 @@ async function verifyMetaDataDeletion() {
   const linked = await createVerifiedAccount({ fullName: 'CI Meta Deletion Customer', username: 'metadel_' + unique, email: 'meta-delete-' + unique + '@example.test', password: 'ci-delete-password-123' });
   const facebookUserId = '987654321012345';
   await pool.query('INSERT INTO chefox.facebook_identities(user_id,facebook_user_id) VALUES($1,$2)',[linked.data.user.id,facebookUserId]);
-  const payload = Buffer.from(JSON.stringify({ user_id: facebookUserId })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ algorithm: 'HMAC-SHA256', user_id: facebookUserId })).toString('base64url');
   const signature = createHmac('sha256', 'ci-test-meta-app-secret').update(payload).digest('base64url');
   const response = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ signed_request: signature + '.' + payload }) });
   const data = await response.json().catch(() => ({}));
