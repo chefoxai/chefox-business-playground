@@ -170,11 +170,12 @@ export function AccountPage() {
         <div className="grid lg:grid-cols-2 gap-6">
           <form className="chart-panel" onSubmit={purchase}>
             <h2 className="font-semibold text-lg mb-2">Buy a package</h2>
-            <p className="text-xs text-muted-foreground mb-4">Send the exact package amount to one of the merchant accounts below, then submit your transaction details for review.</p>
+            <p className="text-xs text-muted-foreground mb-4">Send the exact package amount using the payment method and transfer type shown below, then submit your transaction details for manual review.</p>
             <div className="rounded-xl border border-border bg-muted/30 p-4 mb-6 text-sm">
-              <p className="font-semibold mb-2">Chefox AI merchant payment destinations</p>
-              <p>bKash: <span className="font-semibold tabular-nums">{data.paymentNumbers?.bkash || "Not configured"}</span></p>
+              <p className="font-semibold mb-2">Chefox AI payment instructions</p>
+              <p>bKash {data.paymentModes?.bkash === "send_money" ? "(Send Money)" : "(Merchant Payment)"}: <span className="font-semibold tabular-nums">{data.paymentNumbers?.bkash || "Not configured"}</span></p>
               <p>Nagad: <span className="font-semibold tabular-nums">{data.paymentNumbers?.nagad || "Not configured"}</span></p>
+              {data.paymentNumbers?.bkash && data.paymentModes?.bkash === "send_money" && <p className="text-xs text-muted-foreground mt-2">Select Send Money in bKash and send to this number. Do not use Merchant Payment for this destination. Keep your transaction ID for verification.</p>}
               {!data.paymentNumbers?.bkash && !data.paymentNumbers?.nagad && <p className="text-xs text-muted-foreground mt-2">Payment destinations are not configured yet. Please contact Chefox AI support before sending money.</p>}
             </div>
             <label className="form-label" htmlFor="planId">Package</label>
@@ -189,7 +190,7 @@ export function AccountPage() {
             </div>
             <label className="form-label" htmlFor="paymentMethod">Payment method</label>
             <select id="paymentMethod" name="paymentMethod" className="field-select w-full mb-4" required>
-              {data.paymentNumbers?.bkash && <option value="bkash">bKash</option>}
+              {data.paymentNumbers?.bkash && <option value="bkash">bKash — {data.paymentModes?.bkash === "send_money" ? "Send Money" : "Merchant Payment"}</option>}
               {data.paymentNumbers?.nagad && <option value="nagad">Nagad</option>}
               {!data.paymentNumbers?.bkash && !data.paymentNumbers?.nagad && <option value="">No payment method configured</option>}
             </select>
