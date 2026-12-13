@@ -97,10 +97,30 @@ async function verifyMetaWebhook() {
   if (invalidResponse.status !== 401) throw new Error("Invalid Meta webhook signature was accepted");
 }
 
+async function verifyMetaDataDeletion() {
+  const payload = Buffer.from(JSON.stringify({ user_id: '987654321012345' })).toString('base64url');
+  const signature = createHmac('sha256', 'ci-test-meta-app-secret').update(payload).digest('base64url');
+  const signedRequest = signature + '.' + payload;
+  const response = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ signed_request: signedRequest }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status !== 200 || !data.confirmation_code || !data.url) throw new Error('Valid Meta data-deletion signed request was rejected: ' + JSON.stringify(data));
+  const status = await fetch(data.url);
+  const statusData = await status.json().catch(() => ({}));
+  if (status.status !== 200 || statusData.status !== 'completed') throw new Error('Meta data-deletion status did not complete for an unlinked Facebook identity');
+  const invalid = await fetch('http://127.0.0.1:' + apiBasePort + '/api/public/facebook/data-deletion', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ signed_request: 'invalid.' + payload }),
+  });
+  if (invalid.status !== 401) throw new Error('Invalid Meta data-deletion signature was accepted');
+}
+
 async function verifySchema(label) {
   const migrations = await pool.query('SELECT version FROM chefox.schema_migrations ORDER BY version');
   const plans = await pool.query('SELECT slug FROM chefox.plans ORDER BY slug');
-  if (migrations.rows.length !== 20 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger' || migrations.rows[10].version !== '011_messenger_order_idempotency' || migrations.rows[11].version !== '012_store_delivery_settings' || migrations.rows[12].version !== '013_facebook_page_global_ownership' || migrations.rows[13].version !== '014_reject_legacy_plaintext_page_tokens' || migrations.rows[14].version !== '015_support_requests' || migrations.rows[15].version !== '016_password_reset_sessions' || migrations.rows[16].version !== '017_email_verification' || migrations.rows[17].version !== '018_terms_acceptance' || migrations.rows[18].version !== '019_align_plan_features_with_mvp' || migrations.rows[19].version !== '020_bind_facebook_oauth_state_to_session') {
+  if (migrations.rows.length !== 21 || migrations.rows[0].version !== '001_chefox_core' || migrations.rows[1].version !== '002_products_orders' || migrations.rows[2].version !== '003_facebook_token_vault' || migrations.rows[3].version !== '004_messenger_conversations' || migrations.rows[4].version !== '005_subscription_periods' || migrations.rows[5].version !== '006_facebook_webhook_idempotency' || migrations.rows[6].version !== '007_messenger_inbox_events' || migrations.rows[7].version !== '008_product_cost_tracking' || migrations.rows[8].version !== '009_plan_usage_limits' || migrations.rows[9].version !== '010_ai_usage_ledger' || migrations.rows[10].version !== '011_messenger_order_idempotency' || migrations.rows[11].version !== '012_store_delivery_settings' || migrations.rows[12].version !== '013_facebook_page_global_ownership' || migrations.rows[13].version !== '014_reject_legacy_plaintext_page_tokens' || migrations.rows[14].version !== '015_support_requests' || migrations.rows[15].version !== '016_password_reset_sessions' || migrations.rows[16].version !== '017_email_verification' || migrations.rows[17].version !== '018_terms_acceptance' || migrations.rows[18].version !== '019_align_plan_features_with_mvp' || migrations.rows[19].version !== '020_bind_facebook_oauth_state_to_session' || migrations.rows[20].version !== '021_facebook_data_deletion') {
     throw new Error(`${label}: migration ledger is missing or contains unexpected versions`);
   }
   if (plans.rows.length !== 3) throw new Error(`${label}: expected exactly three seeded plans`);
@@ -138,7 +158,7 @@ async function verifySchema(label) {
   if (limits.rows.find((row) => row.slug === 'starter')?.max_pages !== 1 || limits.rows.find((row) => row.slug === 'growth')?.max_pages !== 3 || limits.rows.find((row) => row.slug === 'scale')?.max_pages !== 10) throw new Error(`${label}: plan limits are incorrect`);
   const tables = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='chefox'");
   const tableNames = new Set(tables.rows.map((row) => row.table_name));
-  for (const name of ['products','orders','order_items','facebook_page_secrets','messenger_conversations','facebook_message_events','ai_usage_events','support_requests']) if (!tableNames.has(name)) throw new Error(`${label}: missing ${name} table`);
+  for (const name of ['products','orders','order_items','facebook_page_secrets','messenger_conversations','facebook_message_events','ai_usage_events','support_requests','facebook_identities','facebook_data_deletion_requests']) if (!tableNames.has(name)) throw new Error(`${label}: missing ${name} table`);
 }
 
 async function apiRequest(path, { method = 'GET', cookie, body, internalKey, port = apiBasePort } = {}) {
@@ -796,6 +816,19 @@ async function verifyCustomerWorkflows() {
   if (logout.response.status !== 200) throw new Error('Secure logout failed');
   const revokedByLogout = await apiRequest('/api/auth/me', { cookie: newCookie });
   if (revokedByLogout.response.status !== 401) throw new Error('Logout did not revoke the session');
+  const deletionSignup = await createVerifiedAccount({
+    fullName: 'CI Deletion Customer',
+    username: 'delete_' + unique,
+    email: 'delete-' + unique + '@example.test',
+    password: 'ci-delete-password-123',
+  });
+  const deletionCookie = deletionSignup.response.headers.get('set-cookie')?.split(';',1)[0];
+  const wrongDelete = await apiRequest('/api/auth/delete-account',{method:'POST',cookie:deletionCookie,body:{password:'incorrect-password'}});
+  if (wrongDelete.response.status !== 401) throw new Error('Account deletion accepted an incorrect password');
+  const deleteAccount = await apiRequest('/api/auth/delete-account',{method:'POST',cookie:deletionCookie,body:{password:'ci-delete-password-123'}});
+  if (deleteAccount.response.status !== 200) throw new Error('Confirmed customer account deletion failed: '+JSON.stringify(deleteAccount.data));
+  const deletedAccount = await pool.query('SELECT id FROM chefox.users WHERE email=$1',['delete-' + unique + '@example.test']);
+  if (deletedAccount.rows.length !== 0) throw new Error('Customer account record remained after confirmed deletion');
 }
 
 async function stopApi(child) {
@@ -832,6 +865,7 @@ try {
   await verifySignupRollsBackOnEmailFailure();
   await verifyCustomerWorkflows();
   await verifyMetaWebhook();
+  await verifyMetaDataDeletion();
   await stopApi(unconfiguredPaymentApi);
   await stopApi(restarted);
   console.log('PostgreSQL migration concurrency and restart tests passed');
