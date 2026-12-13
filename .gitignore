@@ -33,3 +33,11 @@ dist-ssr
 
 # Local database and n8n volume backups
 /backups/
+
+# Private local environment and database backups
+.env
+.env.*
+!.env.example
+*.dump
+*.tar.gz
+/backups/
