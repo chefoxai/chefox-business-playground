@@ -216,6 +216,7 @@ export function AdminPage() {
   const { data } = useSuspenseQuery(adminQueryOptions);
   const queryClient = useQueryClient();
   const [pendingId, setPendingId] = useState("");
+  const [actionError, setActionError] = useState("");
   if (data.forbidden) return <SiteShell><div className="site-width py-20"><PageTitle kicker="Admin only" title="This area is protected." description="Your account does not have admin access." /></div></SiteShell>;
   const customerName = (userId: string) => {
     const profile = data.profiles.find((item) => item.id === userId);
@@ -223,29 +224,45 @@ export function AdminPage() {
   };
   async function review(id: string, status: "active" | "rejected") {
     setPendingId(id);
-    await reviewSubscription({ data: { id, status } });
-    await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
-    setPendingId("");
+    setActionError("");
+    try {
+      await reviewSubscription({ data: { id, status } });
+      await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Could not update the subscription.");
+    } finally {
+      setPendingId("");
+    }
   }
   async function supportStatus(id: string, status: "open" | "in_progress" | "resolved") {
     setPendingId(id);
+    setActionError("");
     try {
       await updateSupportRequest(id,status);
       await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Could not update the support request.");
     } finally {
       setPendingId("");
     }
   }
   async function automation(id: string, status: "connected" | "automation_active" | "paused") {
     setPendingId(id);
-    await updatePageAutomation({ data: { id, status } });
-    await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
-    setPendingId("");
+    setActionError("");
+    try {
+      await updatePageAutomation({ data: { id, status } });
+      await queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Could not update the Page automation status.");
+    } finally {
+      setPendingId("");
+    }
   }
   return (
     <SiteShell>
       <div className="site-width py-12">
         <PageTitle kicker="Chefox AI operations" title="Customer automation admin." description="Review BDT payments, activate packages and manage each customer’s Facebook Page automation." />
+        {actionError && <p role="alert" className="text-destructive text-sm mb-5">{actionError}</p>}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-7">
           {[{ label: "Customers", value: data.profiles.length }, { label: "Pending payments", value: data.subscriptions.filter((item) => item.status === "pending_review").length }, { label: "Connected pages", value: data.pages.length }, { label: "Open support requests", value: (data.supportRequests || []).filter((item) => item.status !== "resolved").length }].map((metric) => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}</div><div className="metric-value">{metric.value}</div></div>)}
         </div>
