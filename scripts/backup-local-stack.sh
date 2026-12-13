@@ -11,11 +11,13 @@ echo "Backing up Chefox PostgreSQL database..."
 docker compose exec -T postgres sh -lc 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$BACKUP_DIR/chefox-postgres-$STAMP.dump"
 
 echo "Backing up the existing n8n SQLite volume (n8n_data)..."
+# Stream the archive to the host shell instead of writing through a
+# root-owned Docker bind mount. This keeps the backup owned by the WSL user
+# and allows the restrictive host-side chmod below to work reliably.
 docker run --rm \
   -v n8n_data:/source:ro \
-  -v "$BACKUP_DIR:/backup" \
   alpine:3.20 \
-  tar -czf "/backup/chefox-n8n-data-$STAMP.tar.gz" -C /source .
+  tar -czf - -C /source . > "$BACKUP_DIR/chefox-n8n-data-$STAMP.tar.gz"
 
 chmod 600 "$BACKUP_DIR/chefox-postgres-$STAMP.dump" "$BACKUP_DIR/chefox-n8n-data-$STAMP.tar.gz"
 echo "Backup complete:"
