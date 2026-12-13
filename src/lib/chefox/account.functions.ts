@@ -61,3 +61,10 @@ export async function verifyEmail(token: string) {
     body: JSON.stringify({ token }),
   });
 }
+
+export async function deleteCustomerAccount(password: string) {
+  return apiRequest<{ success: boolean; message: string }>("/api/auth/delete-account", {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  }, true);
+}
