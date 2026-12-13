@@ -22,14 +22,18 @@ function DataDeletionPage() {
           <p>Sign in to Chefox AI, open My Account, find the connected Facebook Page and choose Disconnect. Chefox AI will remove the stored Page access token and the Page's Messenger activity and conversation records from your workspace. This does not delete the Facebook Page or its messages from Meta.</p>
         </section>
         <section>
-          <h2 className="text-lg font-bold text-foreground mb-2">Request account and data deletion</h2>
+          <h2 className="text-lg font-bold text-foreground mb-2">Delete your Chefox account</h2>
           <ol className="list-decimal pl-5 grid gap-2">
-            <li>Open the <Link to="/contact" className="underline text-foreground">Contact page</Link> and submit a support request asking for account and personal data deletion.</li>
-            <li>Use the email address registered to your Chefox AI account and include your account username.</li>
-            <li>If you connected a Facebook Page, include its public Page name so we can identify and disconnect the correct integration.</li>
-            <li>We may contact you through your registered email to verify that you own the account before processing the request.</li>
+            <li>Sign in and open <Link to="/account" className="underline text-foreground">My Account</Link>.</li>
+            <li>At the bottom, enter your current Chefox password in the Delete Chefox account section and confirm permanent deletion.</li>
+            <li>Chefox removes the account, connected Page credentials and tenant workspace data from the active database. Minimal payment ledger entries are anonymised where needed for accounting.</li>
           </ol>
+          <p className="mt-3">You can also request deletion through the <Link to="/contact" className="underline text-foreground">Contact page</Link> if you cannot sign in. We will verify account ownership before processing a manual request.</p>
           <p className="mt-3">Do not include your Facebook password, Page access token, API key or other secret credentials in a support request.</p>
+        </section>
+        <section>
+          <h2 className="text-lg font-bold text-foreground mb-2">Facebook Login data deletion</h2>
+          <p>Chefox AI accepts Meta's signed Data Deletion Callback at <code>https://api.chefoxai.com/api/public/facebook/data-deletion</code>. A valid request is matched to the Facebook identity used to connect the account; linked Chefox account data is erased and a confirmation code and status URL are returned to Meta. If no Chefox account is linked to that Facebook identity, the request is recorded as completed without affecting another customer.</p>
         </section>
         <section>
           <h2 className="text-lg font-bold text-foreground mb-2">What happens after verification</h2>
