@@ -4,6 +4,7 @@ import { Archive, PackagePlus, RefreshCw, Search, ShoppingCart } from "lucide-re
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/chefox/api";
+import { calculateDeliveredProfit } from "@/lib/chefox/metrics";
 
 type Product = {
   id: string;
@@ -346,14 +347,7 @@ export function LiveOverviewPage() {
   const delivered = orders.filter((order) => order.status === "Delivered").length;
   const grossOrderValue = orders.filter((order) => order.status !== "Cancelled" && order.status !== "Returned").reduce((sum, order) => sum + Number(order.total), 0);
   const deliveredValue = orders.filter((order) => order.status === "Delivered").reduce((sum, order) => sum + Number(order.total), 0);
-  // Gross profit is calculated only from delivered order line items, using the
-  // unit cost snapshot saved with each order rather than today's product cost.
-  const deliveredGrossProfit = orders
-    .filter((order) => order.status === "Delivered")
-    .reduce((orderTotal, order) => orderTotal + order.items.reduce(
-      (itemTotal, item) => itemTotal + Number(item.lineTotal) - Number(item.unitCost) * item.quantity,
-      0,
-    ), 0);
+  const deliveredGrossProfit = calculateDeliveredProfit(orders).grossProfit;
   const lowStock = products.filter((product) => product.stock <= 5).length;
   const metrics = [
     { label: "Total orders", value: orders.length.toLocaleString("en-BD") },
@@ -561,10 +555,10 @@ export function LiveProfitPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
-  const delivered = orders.filter((order) => order.status === "Delivered");
-  const revenue = delivered.reduce((sum,order)=>sum+Number(order.subtotal),0);
-  const cost = delivered.reduce((sum,order)=>sum+order.items.reduce((itemSum,item)=>itemSum+Number(item.unitCost||0)*Number(item.quantity),0),0);
-  const grossProfit = revenue-cost;
+  const profit = calculateDeliveredProfit(orders);
+  const revenue = profit.revenue;
+  const cost = profit.productCost;
+  const grossProfit = profit.grossProfit;
   return (
     <>
       <PageTitle title="Gross profit" description="Delivered sales minus the product cost snapshots saved with each order." />
@@ -575,7 +569,7 @@ export function LiveProfitPage() {
             <div className="metric"><div className="metric-label">Delivered sales</div><div className="metric-value">{money(revenue)}</div></div>
             <div className="metric"><div className="metric-label">Product cost</div><div className="metric-value">{money(cost)}</div></div>
             <div className="metric"><div className="metric-label">Gross profit</div><div className="metric-value">{money(grossProfit)}</div></div>
-            <div className="metric"><div className="metric-label">Gross margin</div><div className="metric-value">{revenue > 0 ? ((grossProfit/revenue)*100).toFixed(1) : "0.0"}%</div></div>
+            <div className="metric"><div className="metric-label">Gross margin</div><div className="metric-value">{profit.grossMarginPercent.toFixed(1)}%</div></div>
           </div>
           <div className="demo-notice">This is gross profit only. Delivery expenses, payment fees, advertising, rent, salaries and return losses are not included yet. Set a realistic unit cost on every product for accurate reporting.</div>
         </>
