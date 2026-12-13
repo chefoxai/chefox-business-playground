@@ -31,13 +31,18 @@ dist-ssr
 *.sln
 *.sw?
 
-# Local database and n8n volume backups
-/backups/
-
-# Private local environment and database backups
+# Private local environment
 .env
 .env.*
 !.env.example
+
+# Local database, n8n, and Compose recovery backups
+/backups/
 *.dump
 *.tar.gz
-/backups/
+/docker-compose.before-*.yml
+/docker-compose.yml.backup.*
+
+# Local Supabase CLI state
+/supabase/.branches/
+/supabase/.temp/
