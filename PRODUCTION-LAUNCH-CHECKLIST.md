@@ -104,6 +104,9 @@ Then complete a real browser test using separate customer and administrator acco
 
 ## Launch status
 
+- [x] Integrated the consolidated SaaS implementation into `setup/local-docker-backend` through PR #10 (merge commit `3dd0a0636bccf5f2172bc148df4fe91a9f0df5bd`). The PR validation run #902 and GitHub Pages build check #457 passed. This integration is not a merge to `main` and is not a production deployment.
+- [x] Merged the explicit bKash Send Money checkout support through PR #23 (merge commit `5a227ca0d21a05d68d041d87dd34701538b74a67`). The follow-up Compose wiring and CI assertion are included in the consolidated release branch.
+
 - [x] Added the public `/data-deletion` route, registered it in the GitHub Pages static router, and linked it from the site footer. CI run #833 passed the frontend tests, API checks, Docker build, Pages build and CNAME artifact validation. The new page is in the Draft PR branch; it is not public until the approved Pages deployment is published.
 - [x] Confirmed the separate Chefox AI Meta app has been created by the operator. Meta product setup, OAuth redirect, webhook verification, permissions and review are still pending.
 
