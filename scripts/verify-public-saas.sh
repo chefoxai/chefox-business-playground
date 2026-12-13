@@ -31,7 +31,7 @@ PLANS_JSON="$(curl --fail --silent --show-error --location --max-time 15 "$API_U
 node --input-type=module -e '
   const value = JSON.parse(process.argv[1]);
   const plans = Array.isArray(value.plans) ? value.plans : [];
-  const required = ["starter", "growth", "scale"];
+  const required = ["starter", "business", "premium"];
   for (const slug of required) {
     const plan = plans.find((item) => item.slug === slug);
     if (!plan || Number(plan.monthly_price_bdt) <= 0 || !Array.isArray(plan.features)) {
