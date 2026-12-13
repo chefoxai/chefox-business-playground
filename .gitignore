@@ -30,3 +30,19 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Private local environment
+.env
+.env.*
+!.env.example
+
+# Local database, n8n, and Compose recovery backups
+/backups/
+*.dump
+*.tar.gz
+/docker-compose.before-*.yml
+/docker-compose.yml.backup.*
+
+# Local Supabase CLI state
+/supabase/.branches/
+/supabase/.temp/

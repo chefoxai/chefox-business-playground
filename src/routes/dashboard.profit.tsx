@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ProfitPage } from "@/components/chefox/dashboard-pages";
+import { LiveProfitPage } from "@/components/chefox/live-commerce-pages";
 import { pageHead } from "@/lib/chefox/meta";
 export const Route = createFileRoute("/dashboard/profit")({
   head: () =>
     pageHead(
       "Profit & expenses",
-      "Explore profit & expenses in the fictional Chefox AI business demo workspace.",
+      "Gross profit from delivered orders, before operating expenses.",
     ),
-  component: ProfitPage,
+  component: LiveProfitPage,
 });

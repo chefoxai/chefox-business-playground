@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ProductsPage } from "@/components/chefox/dashboard-pages";
+import { LiveProductsPage } from "@/components/chefox/live-commerce-pages";
 import { pageHead } from "@/lib/chefox/meta";
 export const Route = createFileRoute("/dashboard/products")({
   head: () =>
     pageHead(
       "Products & inventory",
-      "Explore products & inventory in the fictional Chefox AI business demo workspace.",
+      "Manage your product catalog and live stock.",
     ),
-  component: ProductsPage,
+  component: LiveProductsPage,
 });

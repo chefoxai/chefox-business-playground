@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AnalyticsPage } from "@/components/chefox/dashboard-pages";
+import { LiveAnalyticsPage } from "@/components/chefox/live-commerce-pages";
 import { pageHead } from "@/lib/chefox/meta";
 export const Route = createFileRoute("/dashboard/analytics")({
   head: () =>
     pageHead(
       "Business analytics",
-      "Explore business analytics in the fictional Chefox AI business demo workspace.",
+      "Live sales analytics from your Chefox AI workspace.",
     ),
-  component: AnalyticsPage,
+  component: LiveAnalyticsPage,
 });
