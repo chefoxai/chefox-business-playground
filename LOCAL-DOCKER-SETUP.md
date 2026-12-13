@@ -98,6 +98,15 @@ in GitHub itself; an artifact `CNAME` file does not configure the Pages domain.
 5. Keep `api.chefoxai.com` and `hooks.chefoxai.com` on the existing Cloudflare
    Tunnel; do not point those hostnames at GitHub Pages.
 
+**Important: do not open customer signup or authenticated dashboard testing on the temporary
+`https://chefoxai.github.io/chefox-business-playground/` URL.** The API uses Secure,
+HttpOnly, SameSite=Lax session cookies. The GitHub Pages hostname and `api.chefoxai.com`
+are different sites, so browsers will not send those Lax cookies on cross-site API fetches.
+Complete the custom-domain setup first and serve the frontend from `https://chefoxai.com`
+(or `https://www.chefoxai.com`), with the matching exact origins in `CORS_ORIGINS`.
+The Pages build should use `VITE_CHEFOX_API_URL=https://api.chefoxai.com`. Do not weaken
+cookie SameSite/Secure settings to make the temporary GitHub Pages hostname work.
+
 Official guide: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site
 
 ## Existing Cloudflare named tunnel
