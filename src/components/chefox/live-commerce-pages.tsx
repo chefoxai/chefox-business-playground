@@ -346,12 +346,21 @@ export function LiveOverviewPage() {
   const delivered = orders.filter((order) => order.status === "Delivered").length;
   const grossOrderValue = orders.filter((order) => order.status !== "Cancelled" && order.status !== "Returned").reduce((sum, order) => sum + Number(order.total), 0);
   const deliveredValue = orders.filter((order) => order.status === "Delivered").reduce((sum, order) => sum + Number(order.total), 0);
+  // Gross profit is calculated only from delivered order line items, using the
+  // unit cost snapshot saved with each order rather than today's product cost.
+  const deliveredGrossProfit = orders
+    .filter((order) => order.status === "Delivered")
+    .reduce((orderTotal, order) => orderTotal + order.items.reduce(
+      (itemTotal, item) => itemTotal + Number(item.lineTotal) - Number(item.unitCost) * item.quantity,
+      0,
+    ), 0);
   const lowStock = products.filter((product) => product.stock <= 5).length;
   const metrics = [
     { label: "Total orders", value: orders.length.toLocaleString("en-BD") },
     { label: "Gross order value", value: money(grossOrderValue) },
     { label: "Delivered orders", value: delivered.toLocaleString("en-BD") },
     { label: "Delivered value", value: money(deliveredValue) },
+    { label: "Delivered gross profit", value: money(deliveredGrossProfit) },
     { label: "Pending / processing", value: pending.toLocaleString("en-BD") },
     { label: "Products in catalog", value: products.length.toLocaleString("en-BD") },
     { label: "Low-stock products", value: lowStock.toLocaleString("en-BD") },
