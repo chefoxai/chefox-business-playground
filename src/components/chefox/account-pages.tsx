@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, Facebook, Package, ShieldCheck, UserRound } from "lucide-react";
-import { getAccountOverview, getAdminOverview, reviewSubscription, startFacebookConnection, submitPurchase, updatePageAutomation, disconnectFacebookPage, retryFacebookPageWebhook, updateSupportRequest } from "@/lib/chefox/account.functions";
+import { ArrowRight, Check, Facebook, Package, ShieldCheck, UserRound, Trash2 } from "lucide-react";
+import { getAccountOverview, getAdminOverview, reviewSubscription, startFacebookConnection, submitPurchase, updatePageAutomation, disconnectFacebookPage, retryFacebookPageWebhook, updateSupportRequest, deleteCustomerAccount } from "@/lib/chefox/account.functions";
 import { bdt } from "@/lib/chefox/plans";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +39,7 @@ export function AccountPage() {
   const selectedAmount = selectedPlan ? (billingCycle === "yearly" ? selectedPlan.yearly_price_bdt : selectedPlan.monthly_price_bdt) : 0;
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
   const activePackage = data.subscriptions.find((subscription) => subscription.status === "active" && (!subscription.current_period_end || new Date(subscription.current_period_end).getTime() > Date.now()));
   useEffect(() => {
     if (!search.facebook) return;
@@ -114,6 +115,21 @@ export function AccountPage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not subscribe the Page webhook");
     } finally {
+      setPending(false);
+    }
+  }
+
+  async function deleteMyAccount() {
+    if (!window.confirm("Permanently delete your Chefox AI account, connected Page credentials, products, orders and workspace data? This cannot be undone.")) return;
+    setPending(true);
+    setError("");
+    setMessage("");
+    try {
+      await deleteCustomerAccount(deletePassword);
+      queryClient.clear();
+      window.location.assign("/login?account=deleted");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not delete your account");
       setPending(false);
     }
   }
@@ -205,6 +221,13 @@ export function AccountPage() {
             {data.pages.map((page) => <tr key={page.id}><td>{page.page_url ? <a className="text-primary" href={page.page_url} target="_blank" rel="noreferrer">{page.page_name}</a> : page.page_name}</td><td>{page.page_id}</td><td><span className="status">{statusLabel[page.status]}</span>{!page.webhook_subscribed && <small className="block mt-2 text-muted-foreground">{statusLabel.webhook_pending}</small>}</td><td className="flex flex-wrap gap-2">{!page.webhook_subscribed && <Button size="sm" variant="outline" disabled={pending} onClick={() => void retryPageWebhook(page.id,page.page_name)}>Retry webhook</Button>}<Button size="sm" variant="outline" disabled={pending} onClick={() => void disconnectPage(page.id,page.page_name)}>Disconnect</Button></td></tr>)}
             {!data.pages.length && <tr><td colSpan={4}>No Facebook Pages connected yet.</td></tr>}
           </tbody></table></div>
+        </section>
+        <section className="chart-panel mt-6 border-destructive/30">
+          <h2 className="font-semibold text-lg text-destructive mb-2">Delete Chefox account</h2>
+          <p className="text-xs text-muted-foreground leading-6 mb-4">This permanently removes your Chefox workspace, connected Page credentials, products, orders and account data from the active database. Enter your current password to confirm. Backup copies may remain until normal rotation.</p>
+          <label className="form-label" htmlFor="delete-account-password">Current password</label>
+          <Input id="delete-account-password" type="password" autoComplete="current-password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} className="mb-4 max-w-md" />
+          <Button type="button" variant="destructive" disabled={pending || deletePassword.length < 8} onClick={() => void deleteMyAccount()}><Trash2 /> Permanently delete my account</Button>
         </section>
         <Button variant="ghost" className="mt-5" onClick={() => void refetch()}>Refresh account</Button>
       </div>
