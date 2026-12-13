@@ -450,6 +450,46 @@ app.post("/api/auth/logout", auth, async (req, res) => {
     fail(res, 500, "Could not securely end your session");
   }
 });
+
+// Customer-initiated account deletion. Password confirmation is required; connected Page subscriptions
+// are revoked before the tenant record is deleted. Existing GITOS automation is not touched.
+app.post("/api/auth/delete-account", auth, authRateLimit(() => "delete-account", 3), async (req, res) => {
+  const password = String(req.body?.password || "");
+  if (password.length < 8 || password.length > 200) return fail(res, 400, "Enter your current password to confirm account deletion");
+  const client = await pool.connect();
+  try {
+    const { rows: users } = await client.query("SELECT id,password_hash FROM chefox.users WHERE id=$1", [req.user.sub]);
+    if (!users[0] || !(await passwordMatches(password,users[0].password_hash))) return fail(res, 401, "Password confirmation failed");
+    const { rows: pages } = await client.query(
+      "SELECT p.page_id,s.access_token_ciphertext,s.access_token_iv,s.access_token_auth_tag FROM chefox.facebook_pages p LEFT JOIN chefox.facebook_page_secrets s ON s.page_id=p.id WHERE p.user_id=$1",
+      [req.user.sub],
+    );
+    for (const page of pages) {
+      if (!page.access_token_ciphertext) continue;
+      const accessToken = decryptFacebookToken(page);
+      const url = new URL("https://graph.facebook.com/" + facebookGraphVersion + "/" + page.page_id + "/subscribed_apps");
+      url.searchParams.set("access_token",accessToken);
+      const proof = facebookAppSecretProof(accessToken);
+      if (proof) url.searchParams.set("appsecret_proof",proof);
+      const response = await fetch(url,{method:"DELETE",signal:AbortSignal.timeout(8000)});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.error) return fail(res,502,"Could not revoke a connected Facebook Page. Account data was not deleted; disconnect the Page or retry.");
+    }
+    await client.query("BEGIN");
+    await client.query("UPDATE chefox.support_requests SET user_id=NULL,name='Deleted account',email='deleted-'||id||'@privacy.invalid',message='[Account deleted]',admin_note=COALESCE(admin_note,'') WHERE user_id=$1",[req.user.sub]);
+    await client.query("DELETE FROM chefox.users WHERE id=$1",[req.user.sub]);
+    await client.query("COMMIT");
+    clearSessionCookie(res);
+    res.json({success:true,message:"Your Chefox account and associated tenant data have been deleted."});
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Customer account deletion failed:",error.message);
+    fail(res,500,"Could not delete your account. No completion was reported.");
+  } finally {
+    client.release();
+  }
+});
+
 app.post("/api/auth/forgot-password",
   authRateLimit(() => "forgot-password-ip", 20),
   authRateLimit((req) => "forgot-password:" + String(req.body?.email || "").trim().toLowerCase(), 5),
@@ -684,6 +724,9 @@ app.get("/api/public/facebook/callback", async (req, res) => {
     const userId = rows[0].user_id;
     const shortToken = await facebookGraphGet("oauth/access_token", { client_id: facebookAppId, client_secret: facebookAppSecret, redirect_uri: facebookRedirectUri, code });
     const longToken = await facebookGraphGet("oauth/access_token", { grant_type: "fb_exchange_token", client_id: facebookAppId, client_secret: facebookAppSecret, fb_exchange_token: shortToken.access_token });
+    const facebookIdentity = await facebookGraphGet("me", { fields: "id", access_token: longToken.access_token });
+    if (!facebookIdentity.id) return finish("connection_failed");
+    await pool.query("INSERT INTO chefox.facebook_identities(user_id,facebook_user_id) VALUES($1,$2) ON CONFLICT(facebook_user_id) DO UPDATE SET user_id=EXCLUDED.user_id,updated_at=now()", [userId,String(facebookIdentity.id)]);
     const pageResponse = await facebookGraphGet("me/accounts", { fields: "id,name,access_token,link", limit: 100, access_token: longToken.access_token });
     const pages = Array.isArray(pageResponse.data) ? pageResponse.data : [];
     if (!pages.length) return finish("no_pages");
@@ -773,6 +816,60 @@ app.get("/api/public/facebook/callback", async (req, res) => {
   } catch (error) {
     console.error("Facebook OAuth callback failed:", error.message);
     finish("connection_failed");
+  }
+});
+
+
+// Meta Data Deletion Callback. Meta sends signed_request as an application/x-www-form-urlencoded field.
+app.post("/api/public/facebook/data-deletion", express.urlencoded({ extended: false, limit: "8kb" }), async (req, res) => {
+  if (!facebookAppSecret) return fail(res, 503, "Data deletion verification is not configured");
+  const signedRequest = String(req.body?.signed_request || "");
+  const parts = signedRequest.split(".");
+  if (parts.length !== 2 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) return fail(res, 400, "Invalid signed request");
+  let suppliedSignature, payload;
+  try {
+    suppliedSignature = Buffer.from(parts[0], "base64url");
+    payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch { return fail(res, 400, "Invalid signed request"); }
+  const expectedSignature = createHmac("sha256", facebookAppSecret).update(parts[1]).digest();
+  if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(suppliedSignature, expectedSignature) || !payload?.user_id || !/^\\d{1,40}$/.test(String(payload.user_id))) {
+    return fail(res, 401, "Invalid signed request");
+  }
+  try {
+    const facebookUserId = String(payload.user_id);
+    const { rows } = await pool.query("SELECT user_id FROM chefox.facebook_identities WHERE facebook_user_id=$1", [facebookUserId]);
+    const userId = rows[0]?.user_id || null;
+    const requestId = randomUUID();
+    const confirmationCode = randomBytes(18).toString("hex");
+    await pool.query(
+      "INSERT INTO chefox.facebook_data_deletion_requests(id,user_id,facebook_user_id,confirmation_code_hash,status) VALUES($1,$2,$3,$4,'pending')",
+      [requestId,userId,facebookUserId,hashOpaqueToken(confirmationCode)],
+    );
+    const apiOrigin = new URL(facebookRedirectUri).origin;
+    res.status(200).json({
+      url: apiOrigin + "/api/public/facebook/data-deletion-status/" + requestId + "?code=" + encodeURIComponent(confirmationCode),
+      confirmation_code: confirmationCode,
+    });
+  } catch (error) {
+    console.error("Meta data deletion request could not be recorded:", error.message);
+    fail(res, 500, "Could not record data deletion request");
+  }
+});
+
+app.get("/api/public/facebook/data-deletion-status/:id", async (req, res) => {
+  const code = String(req.query.code || "");
+  if (!/^[0-9a-f]{36}$/i.test(String(req.params.id)) || !/^[0-9a-f]{36}$/.test(code)) return fail(res, 404, "Deletion request not found");
+  try {
+    const { rows } = await pool.query(
+      "SELECT status,requested_at,completed_at FROM chefox.facebook_data_deletion_requests WHERE id=$1 AND confirmation_code_hash=$2",
+      [req.params.id,hashOpaqueToken(code)],
+    );
+    if (!rows[0]) return fail(res, 404, "Deletion request not found");
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ status: rows[0].status, requested_at: rows[0].requested_at, completed_at: rows[0].completed_at });
+  } catch (error) {
+    console.error("Data deletion status lookup failed:", error.message);
+    fail(res, 500, "Could not check deletion status");
   }
 });
 
