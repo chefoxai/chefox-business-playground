@@ -33,6 +33,7 @@ RESEND_API_KEY=re_test_secret_resend_123456789
 EMAIL_FROM="Chefox AI <no-reply@chefoxai.com>"
 CLOUDFLARE_TUNNEL_TOKEN=TEST_SECRET_CLOUDFLARE_TUNNEL_TOKEN_123456789
 PAYMENT_BKASH_NUMBER=01712345678
+PAYMENT_BKASH_MODE=send_money
 PAYMENT_NAGAD_NUMBER=01812345678
 N8N_TENANT_WEBHOOK_URL=http://n8n:5678/webhook/chefox-tenant-messenger
 ENV
@@ -49,6 +50,10 @@ fi
 PRODUCTION_OUTPUT="$(cd "$TMP/project" && PATH="$TMP/bin:$PATH" bash scripts/preflight-local-stack.sh --production)"
 if grep -q 'TEST_SECRET_' <<<"$PRODUCTION_OUTPUT"; then
   echo "Preflight leaked a secret value in production mode." >&2
+  exit 1
+fi
+if ! grep -q "bKash Send Money mode is enabled" <<<"$PRODUCTION_OUTPUT"; then
+  echo "Production preflight did not identify the configured Send Money mode." >&2
   exit 1
 fi
 
