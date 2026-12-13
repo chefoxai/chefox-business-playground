@@ -44,9 +44,13 @@ const fakeResend = createServer(async (request,response) => {
 });
 
 function startApi(port, extraEnv = {}) {
+  const childEnv = { ...process.env, ...extraEnv, PORT: String(port) };
+  for (const [key, value] of Object.entries(extraEnv)) {
+    if (value === null) delete childEnv[key];
+  }
   const child = spawn(process.execPath, ['src/server.js'], {
     cwd: backendDir,
-    env: { ...process.env, ...extraEnv, PORT: String(port) },
+    env: childEnv,
     stdio: 'inherit',
   });
   children.add(child);
@@ -821,7 +825,7 @@ try {
   const restarted = startApi(apiBasePort);
   await waitForHealth(restarted, apiBasePort, 'restarted');
   await verifySchema('restart');
-  const unconfiguredPaymentApi = startApi(apiSecondPort, { PAYMENT_NAGAD_NUMBER: '', RESEND_API_KEY: '', EMAIL_FROM: '' });
+  const unconfiguredPaymentApi = startApi(apiSecondPort, { PAYMENT_NAGAD_NUMBER: '', RESEND_API_KEY: null, EMAIL_FROM: null });
   await waitForHealth(unconfiguredPaymentApi, apiSecondPort, 'unconfigured-payment-and-email');
   await verifySignupRequiresEmailDelivery();
   await verifySignupRollsBackOnEmailFailure();
