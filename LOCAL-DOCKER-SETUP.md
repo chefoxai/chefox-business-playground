@@ -42,6 +42,21 @@ bash scripts/preflight-local-stack.sh --production
 
 The script checks private `.env` values without printing them, validates Docker Compose, and confirms the existing external `n8n_data` volume is present. It does not start containers, apply migrations, modify volumes, or change credentials. Production mode also requires the Meta app, Resend sender, Cloudflare Tunnel token, and at least one merchant payment destination.
 
+
+## Guarded one-command SaaS API rollout
+
+After the private `.env` contains the required local secrets and the existing API, PostgreSQL and n8n containers are running, use:
+
+```bash
+bash scripts/deploy-local-saas-api.sh
+```
+
+The script fetches the validated `feat/chefox-saas-consolidated` release into a temporary Git worktree, so it does not switch branches, stash changes, overwrite local files, or replace the existing `.env`. It checks that the running API, PostgreSQL and n8n containers belong to the same Compose project and that the external `n8n_data` volume exists. It then runs the non-destructive preflight, backs up PostgreSQL and the n8n SQLite volume, validates both archives, and rehearses every database migration plus the API integration tests against a disposable database restored from the backup.
+
+Only after the restore rehearsal succeeds does it rebuild and replace the API container with `--no-deps`. It verifies the API health and plan catalog and confirms the existing PostgreSQL, n8n, webhook proxy and named tunnel containers were not recreated. The original Git working tree and uncommitted files are left in place. Backups remain under the ignored `backups/saas-rollout-*/` directory.
+
+The script deliberately stops without deploying if any prerequisite or backup test fails. It does not configure DNS, Meta App Review, Resend, payment merchant numbers, import n8n workflows, or deploy GitHub Pages; those require account-owner setup and separate end-to-end checks. Never bypass a failed preflight or migration rehearsal by deleting data or volumes.
+
 ## Start or update the local services
 
 For a new installation, after confirming that the external `n8n_data` volume exists and the `.env` is configured:
