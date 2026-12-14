@@ -4,7 +4,12 @@ import { Button } from "@/components/ui/button";
 import { pageHead } from "@/lib/chefox/meta";
 
 export const Route = createFileRoute("/data-deletion")({
-  head: () => pageHead("Data Deletion Instructions", "Learn how to disconnect Facebook Pages and request deletion of Chefox AI account data."),
+  head: () =>
+    pageHead(
+      "Data Deletion Instructions",
+      "Learn how to disconnect Facebook Pages and request deletion of Chefox AI account data.",
+      "/data-deletion/",
+    ),
   component: DataDeletionPage,
 });
 
