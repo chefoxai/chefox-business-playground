@@ -1,8 +1,8 @@
 const SITE_URL = "https://chefoxai.com";
 const SOCIAL_IMAGE = `${SITE_URL}/images/chefox-network.png`;
 
-export function pageHead(title: string, description: string, path: string) {
-  const canonicalUrl = `${SITE_URL}${path.endsWith("/") ? path : `${path}/`}`;
+export function pageHead(title: string, description: string, path?: string) {
+  const canonicalUrl = path ? `${SITE_URL}${path.endsWith("/") ? path : `${path}/`}` : undefined;
   return {
     meta: [
       { title: `${title} | Chefox AI` },
@@ -12,7 +12,7 @@ export function pageHead(title: string, description: string, path: string) {
       { property: "og:site_name", content: "Chefox AI" },
       { property: "og:title", content: `${title} | Chefox AI` },
       { property: "og:description", content: description },
-      { property: "og:url", content: canonicalUrl },
+      ...(canonicalUrl ? [{ property: "og:url", content: canonicalUrl }] : []),
       { property: "og:image", content: SOCIAL_IMAGE },
       { property: "og:image:alt", content: "Chefox AI — AI automation for ecommerce businesses" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -20,6 +20,6 @@ export function pageHead(title: string, description: string, path: string) {
       { name: "twitter:description", content: description },
       { name: "twitter:image", content: SOCIAL_IMAGE },
     ],
-    links: [{ rel: "canonical", href: canonicalUrl }],
+    links: canonicalUrl ? [{ rel: "canonical", href: canonicalUrl }] : [],
   };
 }
