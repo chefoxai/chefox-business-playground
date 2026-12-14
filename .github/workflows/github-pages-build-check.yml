@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/github-pages-client-router
+      - fix/meta-open-graph-social-preview
     paths:
       - "src/**"
       - "static/**"
@@ -15,6 +16,7 @@ on:
   pull_request:
     branches:
       - setup/local-docker-backend
+      - feat/chefox-saas-consolidated
     paths:
       - "src/**"
       - "static/**"
