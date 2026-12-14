@@ -39,7 +39,7 @@ for (const [slug, page] of Object.entries(legalPages)) {
     "<title>" + escapeHtml(title) + "</title>",
     '<meta name="description" content="' + escapeHtml(page.description) + '">',
     '<meta name="robots" content="index,follow">',
-    '<meta property="fb:app_id" content="1144155831451246">',
+    '<meta property="fb:app_id" content="2335085374008311">',
     '<meta property="og:type" content="website">',
     '<meta property="og:site_name" content="Chefox AI">',
     '<meta property="og:title" content="' + escapeHtml(title) + '">',
