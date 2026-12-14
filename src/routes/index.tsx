@@ -22,6 +22,7 @@ export const Route = createFileRoute("/")({
     pageHead(
       "Automate your e-commerce business with AI",
       "Manage customer conversations, automate orders, organize products, and grow your business with one intelligent platform.",
+      "/",
     ),
   component: Home,
 });
