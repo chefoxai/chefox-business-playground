@@ -1,6 +1,9 @@
 name: Deploy Chefox AI to GitHub Pages
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/chefox-saas-consolidated
 permissions:
   contents: read
   pages: write
