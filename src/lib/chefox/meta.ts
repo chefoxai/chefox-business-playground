@@ -8,6 +8,7 @@ export function pageHead(title: string, description: string, path?: string) {
       { title: `${title} | Chefox AI` },
       { name: "description", content: description },
       { name: "robots", content: "index,follow" },
+      { property: "fb:app_id", content: "1144155831451246" },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "Chefox AI" },
       { property: "og:title", content: `${title} | Chefox AI` },
