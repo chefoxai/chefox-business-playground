@@ -861,8 +861,17 @@ await new Promise((resolve) => fakeResend.listen(9998, '127.0.0.1', resolve));
 
 try {
   // Start two API instances together to exercise the PostgreSQL advisory lock.
-  const first = startApi(apiBasePort);
-  const second = startApi(apiSecondPort);
+  // Keep integration tests deterministic and isolated from the operator's real payment/email credentials.
+  const ciPaymentAndEmail = {
+    PAYMENT_BKASH_NUMBER: '01700000000',
+    PAYMENT_BKASH_MODE: 'send_money',
+    PAYMENT_NAGAD_NUMBER: '01800000000',
+    RESEND_API_KEY: 'ci-only-resend-key',
+    EMAIL_FROM: 'Chefox CI <ci@example.test>',
+    RESEND_API_BASE_URL: 'http://127.0.0.1:9998',
+  };
+  const first = startApi(apiBasePort, ciPaymentAndEmail);
+  const second = startApi(apiSecondPort, ciPaymentAndEmail);
   await Promise.all([
     waitForHealth(first, apiBasePort, 'first'),
     waitForHealth(second, apiSecondPort, 'second'),
@@ -871,7 +880,7 @@ try {
   await Promise.all([stopApi(first), stopApi(second)]);
 
   // Restart after the first migration has been recorded; it must not reapply it.
-  const restarted = startApi(apiBasePort);
+  const restarted = startApi(apiBasePort, ciPaymentAndEmail);
   await waitForHealth(restarted, apiBasePort, 'restarted');
   await verifySchema('restart');
   const unconfiguredPaymentApi = startApi(apiSecondPort, { PAYMENT_NAGAD_NUMBER: '', RESEND_API_KEY: null, EMAIL_FROM: null });
