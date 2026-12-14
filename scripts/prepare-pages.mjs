@@ -57,7 +57,12 @@ for (const [slug, page] of Object.entries(legalPages)) {
     .replace(/<title>[\s\S]*?<\/title>/i, "")
     .replace(/<meta[^>]+(?:property|name)=["'](?:og:[^"']+|twitter:[^"']+|description|robots)["'][^>]*>/gi, "")
     .replace(/<link[^>]+rel=["']canonical["'][^>]*>/gi, "")
+    .replace("<html", '<html xmlns:fb="http://www.facebook.com/2008/fbml"')
     .replace(/<head([^>]*)>/i, "<head$1>" + head);
+  if (!document.includes('property="fb:app_id"'))
+    throw new Error("Static legal page is missing fb:app_id metadata.");
+  if (!document.includes('property="og:image"'))
+    throw new Error("Static legal page is missing og:image metadata.");
   const directory = resolve(output, slug);
   await mkdir(directory, { recursive: true });
   await writeFile(resolve(directory, "index.html"), document);
