@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feat/chefox-saas-consolidated
   workflow_dispatch:
 
 permissions:
