@@ -23,7 +23,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # The workflow lives on main; the app source is the validated SaaS release.
+      # The workflow lives on main; the app source is the validated SaaS release. Legal policy pages are emitted as static 200 responses for Meta crawlers.
       - name: Checkout validated Chefox SaaS release
         uses: actions/checkout@v4
         with:
