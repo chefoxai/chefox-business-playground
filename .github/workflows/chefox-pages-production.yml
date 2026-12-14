@@ -53,7 +53,7 @@ jobs:
 
       # GitHub Pages artifact indexing can lag immediately after upload.
       - name: Wait for Pages artifact indexing
-        run: sleep 60
+        run: sleep 90
 
       - uses: actions/deploy-pages@v4
         id: deployment
